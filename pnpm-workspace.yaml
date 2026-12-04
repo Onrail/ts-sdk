@@ -7,5 +7,5 @@ allowBuilds:
 
 catalog:
   "viem": "^2.55.11"
-  "@solana/kit": "^7.0.0"
-  "@solana/rpc-spec": "^7.0.0"
+  "@solana/kit": "^8.0.0"
+  "@solana/rpc-spec": "^8.0.0"

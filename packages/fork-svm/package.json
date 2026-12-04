@@ -49,8 +49,8 @@
     "@onrail-xyz/amount": "^2.1.0",
     "@onrail-xyz/common": "^2.1.0",
     "@onrail-xyz/svm": "^2.1.0",
-    "@solana/kit": "^7",
-    "@solana/rpc-spec": "^7"
+    "@solana/kit": "^8",
+    "@solana/rpc-spec": "^8"
   },
   "devDependencies": {
     "@onrail-xyz/utils": "workspace:*",

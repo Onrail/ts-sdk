@@ -51,7 +51,7 @@
     "@onrail-xyz/amount": "^2.1.0",
     "@onrail-xyz/common": "^2.1.0",
     "@noble/hashes": "^1.8.0 || ^2.0.0",
-    "@solana/kit": "^7"
+    "@solana/kit": "^8"
   },
   "devDependencies": {
     "@onrail-xyz/utils": "workspace:*",
