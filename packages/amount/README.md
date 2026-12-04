@@ -246,7 +246,7 @@ const Length = kind(
 // Format in different systems
 const height = Amount.from(1.78, Length, "m");
 height.toString();            // "1.78 m" (standard system, standard unit)
-height.toString("imperial");  // "5 ft 10 in" (compound)
+height.toString("imperial");  // "≈5 ft 10 in" (compound)
 ```
 
 The first system is the "standard" system and the first unit in it is the "standard" unit. Scale systems render across their units (e.g., "5 ft 10 in", "5 hours 10 minutes 1 second").
@@ -405,7 +405,7 @@ amt.in("human");    // Rational
 amt.floorTo("Gwei");  amt.ceilTo("Gwei");  amt.roundTo("Gwei");
 ```
 
-Numbers and strings are read by `Rational.from` — see [Rational](#rational) for what a double means and which string forms are accepted. `Amount.parse` is narrower on the value side: a value token is digits with separators, a decimal point, a fraction or a mixed number, and never an exponent — `e` reads as the start of a symbol. That is the grammar `toString` emits. Everything downstream of construction is exact, with one deliberate exception: `in("atomic")` returns a `bigint`, so it floors — an atomic count can't be fractional. The same unit by name (`in("wei")`) returns the exact `Rational`; when flooring isn't the direction wanted, `ceilTo("atomic")`/`roundTo("atomic")` first.
+Numbers and strings are read by `Rational.from` — see [Rational](#rational) for what a double means and which string forms are accepted. `Amount.parse` is narrower on the value side: a value token is digits with separators, a decimal point, a fraction or a mixed number, and never an exponent — `e` reads as the start of a symbol. That is the grammar `toString` emits, except for the approximation symbol `≈` which `parse` rejects. Everything downstream of construction is exact, with one deliberate exception: `in("atomic")` returns a `bigint`, so it floors — an atomic count can't be fractional. The same unit by name (`in("wei")`) returns the exact `Rational`; when flooring isn't the direction wanted, `ceilTo("atomic")`/`roundTo("atomic")` first.
 
 `roundTo` (and `Rational.round`) round **half away from zero**: `0.5 → 1`, `-0.5 → -1`, so `round(-x) = -round(x)` — unlike JS's `Math.round`, which sends `-0.5 → 0` and thus breaks that symmetry. It's the only rounding mode; for anything else (e.g. banker's / half-to-even) compose it from `floorTo`/`ceilTo` or work from the exact `.in(unit)` value.
 
@@ -452,7 +452,7 @@ The amount must itself be whole in the chosen unit — allocation never rounds t
 ```typescript
 const amt = Amount.from("1234.56789", ETH);
 
-amt.toString();                 // "1,235 ETH" (approximate, default)
+amt.toString();                 // "≈1,235 ETH" (approximate, default)
 amt.toString("exact");          // "1,234.56789 ETH"
 amt.toString("inUnit", "Gwei"); // "1,234,567,890,000 Gwei" (precision defaults to 0)
 amt.toString("inUnit", "ETH", { precision: 2 });  // "1,234.57 ETH"
@@ -464,15 +464,15 @@ amt.toString("inUnit", "ETH", { precision: 6, trimZeros: false });  // "1,234.56
 amt.toString("inUnit", "ETH", { precision: "Gwei", trimZeros: false });  // "1,234.567890000 ETH"
 
 // thousandsSep adds a separator for every group of 3 in integer range (options: "," | "_" | "")
-amt.toString("approximate", { thousandsSep: "_" });  // "1_235 ETH"
+amt.toString("approximate", { thousandsSep: "_" });  // "≈1_235 ETH"
 
 // for multi-system kinds, the first positional arg can be a system name:
-height.toString("imperial");  // "5 ft 10 in" (height from the Length example above)
+height.toString("imperial");  // "≈5 ft 10 in" (height from the Length example above)
 ```
 
 `thousandsSep` and `trimZeros` together are `ToFixedOptions`, the separator alone a `ThousandsSep`. A unit-valued `precision` accepts exactly `DecimalSymbolsOf<K>` — the kind's symbols that have an `oom` to count in.
 
-Both modes render in the same unit and differ only in digits. The unit is the largest one the value reaches, promoted to the next one up when the ladder gap is six or more orders of magnitude and the promoted reading has at least a thousandth of it — so `0.5 ETH` is not `500,000,000 Gwei`, while `15,000 Gwei` stays put rather than becoming `0.000015 ETH`. A zero reaches no unit and renders in the `human` unit (the standard one when none is declared), or in the smallest unit of a rendered system that lacks it. `"approximate"` (the default) means short: three significant digits in the unit a value reaches, three decimals of a unit it was promoted to (`1,500,000 Gwei` reads `0.002 ETH`) or of the smallest unit it falls below, so anything under a thousandth of the smallest unit reads `0`. A reading that rounds up to the next unit renders in that one: `$0.9996` reads `$1`, not `100c`. `"exact"` shows every digit: the terminating decimal expansion when there is one, the mixed-number form otherwise — `"1/3 ETH"`, `"$1,763,668,414 3/7"` — so nothing is ever rounded away. Scale systems render across their units in both modes: `"approximate"` rounds to whole units of the smallest one, renders whole units down from the largest it reaches, and stops once what remains is under a thousandth of the whole (`70.08 in` is `"5 ft 10 in"`, `119.6 s` is `"2 minutes"`; a value below the smallest unit renders in it alone, to three decimals, `"0.5 seconds"`), `"exact"` runs down to the smallest unit and keeps its tail exact (`"1 minute 40 1/3 seconds"`).
+Both modes render in the same unit and differ only in digits. The unit is the largest one the value reaches, promoted to the next one up when the ladder gap is six or more orders of magnitude and the promoted reading has at least a thousandth of it — so `0.5 ETH` is not `500,000,000 Gwei`, while `15,000 Gwei` stays put rather than becoming `0.000015 ETH`. A zero reaches no unit and renders in the `human` unit (the standard one when none is declared), or in the smallest unit of a rendered system that lacks it. `"approximate"` (the default) means short: three significant digits in the unit a value reaches, three decimals of a unit it was promoted to (`1,500,000 Gwei` reads `≈0.002 ETH`) or of the smallest unit it falls below, so anything under a thousandth of the smallest unit reads `≈0`. A reading that rounds up to the next unit renders in that one: `$0.9996` reads `≈$1`, not `≈100c`. A reading that drops digits leads with `≈`, ahead of the sign (`≈-$5.01`); one that drops none is unmarked (`1.5 ETH`), so the default never passes a rounded value off as exact. It is a view for debugging and logs, where a template literal reaches it unasked; deliberate output picks its digits with `"inUnit"` and a `precision`, which marks nothing, the rounding being the caller's choice. `"exact"` shows every digit: the terminating decimal expansion when there is one, the mixed-number form otherwise — `"1/3 ETH"`, `"$1,763,668,414 3/7"` — so nothing is ever rounded away. Scale systems render across their units in both modes: `"approximate"` rounds to whole units of the smallest one, renders whole units down from the largest it reaches, and stops once what remains is under a thousandth of the whole (`70.08 in` is `"≈5 ft 10 in"`, `119.6 s` is `"≈2 minutes"`; a value below the smallest unit renders in it alone, to three decimals, `"0.5 seconds"`), `"exact"` runs down to the smallest unit and keeps its tail exact (`"1 minute 40 1/3 seconds"`).
 
 `toJSON` (what `JSON.stringify` calls) is `toString("exact")` and always round-trips through `Amount.parse`. It takes no arguments of its own — `JSON.stringify` invokes `toJSON(key)` with the property key, so options go to `toString("exact", opts)`, which `Rate` accepts in the same spelling. `Rate.toJSON` quotes against the denominator's human unit when it declares one (`$/ETH`, `USD/BTC`), as `Rate.toString` does. A denominator without one is searched for the unit the rate reads best against: a numerator that terminates beats one in mixed-number form, then shorter output wins. A `Rate` keeps only a ratio and no memory of the units it was built from, so `usd(100).per(Amount.parse("1 day", Duration))` coming back as `"$100/day"` is the search at work — against the standard unit that same rate is `25/216` cents per second.
 
@@ -519,7 +519,7 @@ usdPerEth.cancel(ethPerUsd);   // Rational — reciprocal dimensions cancel out
 // Formatting (numerator per the numerator kind's display options, hence the prefixed "$")
 rate.toString();                            // "$3,000/ETH"
 rate.toString({ numSymbol: "USD" });        // "3,000 USD/ETH"
-rate.inv().toString();                      // "0.000333 ETH/$" (3 significant digits)
+rate.inv().toString();                      // "≈0.000333 ETH/$" (3 significant digits)
 ```
 
 `combine` returns a `Rate` and throws if the outer kinds cancel; use `cancel` for reciprocal dimensions. `cancel` multiplies the ratios and checks both kind matches. Keeping the operations separate makes their return types reliable even when kinds are generic or unions.
@@ -585,14 +585,14 @@ The kind-aware codecs take those candidates the way `Amount.parse` does, and `ra
 
 ### Symbol Characters
 
-Symbols cannot be empty, cannot start with a minus sign or a digit, and cannot contain:
+Symbols cannot be empty, cannot start with a minus sign, `≈` or a digit, and cannot contain:
 - Whitespace
 - Commas, underscores, dots, or slashes (used in number parsing)
 - Digits at all, if the symbol is prefixed: a value follows it directly (`$100`)
 
 A postfix symbol may hold digits past its first character (`USDT0`, `C98`), since it ends at the next space.
 
-`kind()` rejects offenders — a symbol containing any of these could never round-trip through its own kind's parsing.
+`kind()` rejects offenders — a symbol containing any of these could never round-trip through its own kind's parsing, and one leading with `≈` would make an exact reading look approximate.
 
 The names `"standard"`, `"human"` and `"atomic"` are reserved too — they address units generically, so `kind()` rejects a unit trying to claim one. Likewise for systems: `toString` takes a system name where it takes a display mode, so `"approximate"`, `"exact"` and `"inUnit"` cannot name a system.
 

@@ -372,7 +372,8 @@ describe("Amount", () => {
     it("approximate formatting is symmetric under negation [used to skip unit promotion]", () => {
       for (const v of ["0.0001", "1234.56789", "1500", "0.000000123", "1"] as const) {
         const pos = Amount.from(v, ETH, "ETH");
-        assert.strictEqual("-" + pos.toString(),             pos.mul(-1).toString());
+        //the approximation mark leads, ahead of the sign: "≈-1,235 ETH"
+        assert.strictEqual(pos.toString().replace(/^≈?/, "$&-"), pos.mul(-1).toString());
         assert.strictEqual("-" + pos.toString("exact"),    pos.mul(-1).toString("exact"));
       }
     });
@@ -388,7 +389,7 @@ describe("Amount", () => {
         Amount.from("1.0004", Duration, "second").toString("inUnit", "second", { precision: 2 }),
         "1 second",
       );
-      assert.strictEqual(Amount.from("0.9999", Duration, "second").toString(), "1 second");
+      assert.strictEqual(Amount.from("0.9999", Duration, "second").toString(), "≈1 second");
       assert.strictEqual(Amount.from("1.5",    Duration, "second").toString(), "1.5 seconds");
     });
 
@@ -406,9 +407,9 @@ describe("Amount", () => {
       assert.strictEqual(amount.toString("approximate", { thousandsSep: "" }),  "1.5 ETH");
 
       const large = Amount.from(1_234.5, ETH);
-      assert.strictEqual(large.toString("approximate"),                        "1,235 ETH");
-      assert.strictEqual(large.toString("approximate", { thousandsSep: "_" }), "1_235 ETH");
-      assert.strictEqual(large.toString("approximate", { thousandsSep: "" }),   "1235 ETH");
+      assert.strictEqual(large.toString("approximate"),                        "≈1,235 ETH");
+      assert.strictEqual(large.toString("approximate", { thousandsSep: "_" }), "≈1_235 ETH");
+      assert.strictEqual(large.toString("approximate", { thousandsSep: "" }),   "≈1235 ETH");
     });
 
     it("toString with exact mode", () => {

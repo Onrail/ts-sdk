@@ -4,6 +4,7 @@ import type { Kind, Unit, KindUnitSymbols } from "./kind.js";
 import { type SegmentPair, findUnit, segment } from "./segmenting.js";
 
 const approxDigits = 3;
+const approxMark   = "≈";
 
 export function inUnit<K extends Kind>(
   kind:      K,
@@ -30,10 +31,14 @@ export function inUnitApprox<K extends Kind>(
   symbol: KindUnitSymbols<K>,
   opts?:  Opts<ToFixedOptions>,
 ): string {
-  const unit  = kind.units[symbol]!;
-  const value = stdVal.div(unit.scale);
+  const unit      = kind.units[symbol]!;
+  const value     = stdVal.div(unit.scale);
+  const precision = sigDigitPrec(value);
 
-  return formatWithSymbol(value, sigDigitPrec(value), unit, opts);
+  return prefixApproxIf(
+    roundingLoses(value, precision),
+    formatWithSymbol(value, precision, unit, opts),
+  );
 }
 
 export function approximate(
@@ -56,7 +61,10 @@ export function approximate(
   const final = reading.index > 0 && next !== undefined && rounded.abs().ge(next.scale)
     ? approxReading(rounded, sortedByScale)
     : reading;
-  return formatWithSymbol(final.value, final.precision, final.unit, opts);
+  return prefixApproxIf(
+    roundingLoses(stdVal.div(final.unit.scale), final.precision),
+    formatWithSymbol(final.value, final.precision, final.unit, opts),
+  );
 }
 
 const approxReading = (stdVal: Rational, sortedByScale: RoArray<Unit>) => {
@@ -177,7 +185,10 @@ const compound = (
       const precision = getApproxPrec(lbIndex, lbValue);
       const rounded = roundTo(lbValue, precision).mul(lbUnit.scale);
       if (smallest === 0 || lbIndex === -1 || rounded.lt(sortedByScale[smallest - 1]!.scale))
-        return sign + formatWithSymbol(lbValue, precision, lbUnit, opts);
+        return prefixApproxIf(
+          roundingLoses(lbValue, precision),
+          sign + formatWithSymbol(lbValue, precision, lbUnit, opts),
+        );
 
       absStdVal = rounded;
     }
@@ -188,6 +199,7 @@ const compound = (
   }
 
   const parts: string[] = [];
+  let shown = Rational.from(0n);
   const tolerance = approx ? absStdVal.div(Rational.powerOfTen(approxDigits)) : null;
   let remainder = absStdVal;
   let startFrom = 0;
@@ -196,10 +208,12 @@ const compound = (
     const { lbIndex, lbUnit, lbValue } = lowerBoundInfo(remainder, sortedByScale, startFrom);
     const atSmallest = lbIndex === -1 || lbIndex === smallest;
 
-    if (atSmallest && !approx)
-      parts.push(renderExact(lbValue, lbUnit, opts));
-    else
-      parts.push(formatWithSymbol(Rational.from(lbValue.floor()), 0, lbUnit, opts));
+    const exactTail = atSmallest && !approx;
+    const value = exactTail ? lbValue : Rational.from(lbValue.floor());
+    parts.push(exactTail
+      ? renderExact(value, lbUnit, opts)
+      : formatWithSymbol(value, 0, lbUnit, opts));
+    shown = shown.add(value.mul(lbUnit.scale));
 
     if (atSmallest)
       break;
@@ -212,8 +226,11 @@ const compound = (
     startFrom = lbIndex + 1;
   }
 
-  return sign + parts.join(" ");
+  return prefixApproxIf(shown.ne(stdVal.abs()), sign + parts.join(" "));
 };
+
+const prefixApproxIf = (lossy: boolean, str: string) => lossy ? approxMark + str : str;
+const roundingLoses = (value: Rational, decimals: number) => roundTo(value, decimals).ne(value);
 
 const formatZero = (
   kind:          Kind,

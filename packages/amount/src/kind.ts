@@ -262,15 +262,16 @@ export function kind<
             throw new Error(`"${symbol}" is a reserved symbol and cannot name a unit`);
 
           //parsing tokenizes on these characters (and takes a leading "-" for the sign), so a
-          //  symbol containing them could never round-trip through its own kind. Digits end a
+          //  symbol containing them could never round-trip through its own kind; a leading "≈"
+          //  would pass an exact rendering off as an approximate one. Digits end a
           //  value, so no symbol may start with one, and a prefix symbol (which the value follows,
           //  as in "$100") may hold none; a postfix one ends at the next space regardless
           const prefix = (symbolSpec.position ?? "postfix") === "prefix";
-          if (symbol === "" || /[\s,_./]/u.test(symbol) || symbol.startsWith("-") ||
+          if (symbol === "" || /[\s,_./]/u.test(symbol) || /^[-≈]/u.test(symbol) ||
               /^[0-9]/.test(symbol) || (prefix && /[0-9]/.test(symbol)))
             throw new Error(
               `Invalid unit symbol "${symbol}": symbols must be non-empty and must not ` +
-              `contain whitespace, ",", "_", ".", "/", a leading "-" or a leading digit ` +
+              `contain whitespace, ",", "_", ".", "/", a leading "-", "≈" or digit ` +
               `(nor any digit when prefixed)`
             );
 

@@ -210,7 +210,7 @@ describe("README: Kind", () => {
 
   it("multi-system kinds format per system", () => {
     assert.equal(height.toString(),           "1.78 m");
-    assert.equal(height.toString("imperial"), "5 ft 10 in");
+    assert.equal(height.toString("imperial"), "≈5 ft 10 in");
     assert.equal(Amount.parse("5 hours 10 minutes 1 second", Duration).toString("exact"), "5 hours 10 minutes 1 second");
 
     //a zero renders in the human unit (standard without one) where the system has it, else in its smallest
@@ -343,14 +343,14 @@ describe("README: Amount", () => {
 describe("README: formatting", () => {
   it("renders the formatting block verbatim", () => {
     const amt = Amount.from("1234.56789", ETH);
-    assert.equal(amt.toString(),                 "1,235 ETH");
+    assert.equal(amt.toString(),                 "≈1,235 ETH");
     assert.equal(amt.toString("exact"),          "1,234.56789 ETH");
     assert.equal(amt.toString("inUnit", "Gwei"), "1,234,567,890,000 Gwei");
     assert.equal(amt.toString("inUnit", "ETH", { precision: 2 }), "1,234.57 ETH");
     assert.equal(amt.toString("inUnit", "ETH", { precision: 6, trimZeros: false }), "1,234.567890 ETH");
     assert.equal(amt.toString("inUnit", "ETH", { precision: "Gwei", trimZeros: false }), "1,234.567890000 ETH");
-    assert.equal(amt.toString("approximate", { thousandsSep: "_" }), "1_235 ETH");
-    assert.equal(height.toString("imperial"), "5 ft 10 in");
+    assert.equal(amt.toString("approximate", { thousandsSep: "_" }), "≈1_235 ETH");
+    assert.equal(height.toString("imperial"), "≈5 ft 10 in");
 
     const opts: ToFixedOptions = { thousandsSep: "_", trimZeros: false };
     const sep: ThousandsSep = opts.thousandsSep;
@@ -361,7 +361,7 @@ describe("README: formatting", () => {
     assert.equal(eth(0.5).toJSON(), "0.5 ETH");
     assert.equal(eth(15_000, "Gwei").toString(), "15,000 Gwei");
     assert.equal(eth(15_000, "Gwei").toJSON(),   "15,000 Gwei");
-    assert.equal(eth(1_500_000, "Gwei").toString(),  "0.002 ETH");
+    assert.equal(eth(1_500_000, "Gwei").toString(),  "≈0.002 ETH");
     assert.equal(eth(1_500_000, "Gwei").toJSON(),    "0.0015 ETH");
     assert.equal(eth(1).div(3).toJSON(), "1/3 ETH");
     assert.equal(usd(12_345_678_901n).div(7).toJSON(), "$1,763,668,414 3/7");
@@ -437,7 +437,7 @@ describe("README: Rate", () => {
     const rate = Rate.from(3000, USD, ETH);
     assert.equal(rate.toString(),                     "$3,000/ETH");
     assert.equal(rate.toString({ numSymbol: "USD" }), "3,000 USD/ETH");
-    assert.equal(rate.inv().toString(),               "0.000333 ETH/$");
+    assert.equal(rate.inv().toString(),               "≈0.000333 ETH/$");
   });
 });
 
@@ -619,7 +619,7 @@ describe("README: IntelliSense & best practice", () => {
 
 describe("README: symbol characters", () => {
   it("rejects symbols that could not round-trip through parsing", () => {
-    for (const symbol of ["", "-x", "3m", "sq ft", "a,b", "a_b", "a.b", "a/b"])
+    for (const symbol of ["", "-x", "≈x", "3m", "sq ft", "a,b", "a_b", "a.b", "a/b"])
       assert.throws(() => kind("Bad", [{ symbols: [{ symbol }] }]), /Invalid unit symbol/, symbol);
     assert.throws(() => kind("Bad", [{ symbols: [{ symbol: "m3", position: "prefix" }] }]),
       /Invalid unit symbol/);
@@ -658,6 +658,6 @@ describe("README: performance", () => {
     assert(127_000 < denominatorBits && denominatorBits < 130_000, `${denominatorBits} bits`);
     assert(collapsed.in("wei").isInteger());
     assert.equal(carried.toString(), collapsed.toString());
-    assert.equal(carried.toString(), "3.93 ETH");
+    assert.equal(carried.toString(), "≈3.93 ETH");
   });
 });

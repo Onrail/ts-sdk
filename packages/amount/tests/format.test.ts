@@ -17,20 +17,20 @@ const Usd = kind("USD",
 describe("approximate compound rendering", () => {
   //rounded to whole smallest units before the decomposition, so no part rounds into the next
   it("carries a tail that rounds up", () => {
-    assert.equal(seconds("119.6").toString(), "2 minutes");
-    assert.equal(seconds("3599.7").toString(), "1 hour");
-    assert.equal(seconds("86399.9").toString(), "1 day");
+    assert.equal(seconds("119.6").toString(), "≈2 minutes");
+    assert.equal(seconds("3599.7").toString(), "≈1 hour");
+    assert.equal(seconds("86399.9").toString(), "≈1 day");
   });
 
   it("drops a tail that rounds to nothing", () => {
-    assert.equal(seconds("60.4").toString(), "1 minute");
-    assert.equal(seconds("3600.4").toString(), "1 hour");
+    assert.equal(seconds("60.4").toString(), "≈1 minute");
+    assert.equal(seconds("3600.4").toString(), "≈1 hour");
   });
 
   it("keeps significant digits in the smallest unit alone, unless they reach the next", () => {
     assert.equal(seconds("1.5").toString(), "1.5 seconds");
-    assert.equal(seconds("59.9996").toString(), "1 minute");
-    assert.equal(seconds("-119.6").toString(), "-2 minutes");
+    assert.equal(seconds("59.9996").toString(), "≈1 minute");
+    assert.equal(seconds("-119.6").toString(), "≈-2 minutes");
   });
 
   it("leaves exact mode exact", () => {
@@ -40,8 +40,38 @@ describe("approximate compound rendering", () => {
 
 describe("approximate decimal rendering", () => {
   it("renders a reading that rounds into the next unit in that unit", () => {
-    assert.equal(Amount.from("0.9996", Usd).toString(), "$1");
+    assert.equal(Amount.from("0.9996", Usd).toString(), "≈$1");
     assert.equal(Amount.from("0.999", Usd).toString(), "99.9c");
+  });
+});
+
+describe("approximation mark", () => {
+  it("marks a reading that drops digits, ahead of the sign", () => {
+    assert.equal(Amount.from("-5.014", Usd).toString(), "≈-$5.01");
+    assert.equal(seconds("1.2345").toString(), "≈1.23 seconds");
+    assert.equal(seconds("3601").toString(), "≈1 hour");
+    assert.equal(Amount.from("0.00001", Usd, "c").toString(), "≈0c");
+  });
+
+  it("leaves a reading that drops nothing unmarked", () => {
+    assert.equal(Amount.from("-5.01", Usd).toString(), "-$5.01");
+    assert.equal(seconds("3660").toString(), "1 hour 1 minute");
+    assert.equal(seconds("0").toString(), "0 seconds");
+  });
+
+  it("is the default's alone: inUnit rounds as asked, exact never does", () => {
+    assert.equal(Amount.from("5.014", Usd).toString("inUnit", "$", { precision: 2 }), "$5.01");
+    assert.equal(Amount.from("5.014", Usd).toString("exact"), "$5.014");
+  });
+
+  it("does not parse: an approximation names no value", () => {
+    assert.throws(() => Amount.parse("≈$5.01", Usd));
+    assert.throws(() => Amount.parse("≈1 hour", Duration));
+  });
+
+  it("cannot lead a symbol", () => {
+    assert.throws(() => kind("X", [{ symbols: [{ symbol: "≈", position: "prefix" }] }]),
+      /Invalid unit symbol/);
   });
 });
 
