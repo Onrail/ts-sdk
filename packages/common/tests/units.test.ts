@@ -1,8 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { Amount, Rational } from "@onrail-xyz/amount";
-import { Usd, Usdt, Usdc, Btc, Eth, Sol, Byte, Duration, Tenor, btc,
-         eth, sol, usd, usdc, usdt, duration, byte, percentage, tenor } from "../src/units.js";
+import { Amount, Rate, Rational } from "@onrail-xyz/amount";
+import { Usd, Usdt, Usdc, Btc, Eth, Sol, Gas,
+         ComputeUnit, Byte, Duration, Tenor, btc, eth, sol, gas,
+         computeUnit, usd, usdc, usdt, duration, byte, percentage, tenor } from "../src/units.js";
 
 //guards the manually audited scales/ooms against future edits
 describe("unit scales", () => {
@@ -14,6 +15,8 @@ describe("unit scales", () => {
       ["Btc",  () => Amount.from(1, Btc ).in("satoshi"),           "100000000"],
       ["Eth",  () => Amount.from(1, Eth ).in("wei"),     "1000000000000000000"],
       ["Sol",  () => Amount.from(1, Sol ).in("lamport"),          "1000000000"],
+      ["Gas",  () => Amount.from(1, Gas ).in("gas"),                       "1"],
+      ["ComputeUnit", () => Amount.from(1, ComputeUnit).in("CU"),          "1"],
       ["Byte", () => Amount.from(1, Byte).in("byte"),                      "1"],
     ] as const;
 
@@ -50,6 +53,21 @@ describe("unit scales", () => {
       it(`1 ${unit} = ${expected} s`, () => {
         assert.strictEqual(duration(1, unit).in("s").toString(), expected);
       });
+  });
+});
+
+describe("metering", () => {
+  it("prices a unit in the native token, as a rate", () => {
+    const gasPrice = Rate.from(eth(30, "Gwei"), gas(1));
+    assert.deepEqual(gas(21_000).mul(gasPrice), eth(630_000, "Gwei"));
+
+    const cuPrice = Rate.from(sol(2, "µLamport"), computeUnit(1));
+    assert.deepEqual(computeUnit(200_000).mul(cuPrice), sol(400_000, "µLamport"));
+  });
+
+  it("has one unit, human and atomic at once", () => {
+    assert.equal(gas(21_000).toString(), "21,000 gas");
+    assert.equal(computeUnit(200_000).toString(), "200,000 CU");
   });
 });
 

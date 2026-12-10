@@ -48,7 +48,7 @@ Core type utilities for readonly data and type manipulation.
 - `Tuple<T>`, `NeTuple<T>` – mutable tuple, non-empty variant
 - `RoTuple<T>`, `RoNeTuple<T>` – readonly tuple, non-empty variant
 - `RoArray<T>` – `readonly T[]`
-- `RoPair<T, U>` – `readonly [T, U]`
+- `RoSingle<T>`, `RoPair<T, U>`, `RoTriple<T, U, V>` – `readonly` spellings of `[T]`, `[T, U]`, and `[T, U, V]`
 - `RoTuple2D<T>`, `RoArray2D<T>` – readonly tuple of tuples, readonly array of arrays
 - `IsFixedTuple<T>` – whether an array type's length is known; an open tail (`[T, ...T[]]`) is a tuple, but its length is `number` like any array's
 - `AsFixedTuple<A>` – `A` when it is a fixed tuple, `never` otherwise: the extends type of a distributive `A extends AsFixedTuple<A> ? … : …`, which distributes over unions of arrays (a bare `IsFixedTuple` collapses them) and narrows `A` to a tuple in the true branch
@@ -170,6 +170,21 @@ The fallback admits `undefined`, so an optional options bag passes straight thro
 
 `omitUndefined` is the runtime counterpart of `Opts`: in the result type, keys that may hold `undefined` become optional and keys that hold nothing else disappear, so the result spreads over a base record without clobbering its fields. `spread` rejects a nested object whose keys collide with the remaining outer keys, and `nest` a new key that collides with a remaining one – either would have to shadow.
 
+`getOpt(opts, key)` and `getOptOr(opts, key, fallback)` read an option inside a function that is generic over its options. A plain read there is typed by the options' constraint, which has forgotten what the caller passed:
+
+```typescript
+const sized = <const O extends Opts<{ size: number }> = {}>(...[opts]: OptionalArg<O>) => ({
+  plain:    opts?.size,                // number | undefined, whatever was passed
+  exact:    getOpt(opts, "size"),      // GetOpt<O, "size">
+  fallback: getOptOr(opts, "size", 8), // GetOptOr<O, "size", 8>
+});
+
+sized({ size: 4 }); // => { plain: number | undefined, exact: 4, fallback: 4 }
+sized();            // => { plain: number | undefined, exact: undefined, fallback: 8 }
+```
+
+The fallback takes the place of `undefined` and of nothing else, whether the option was left out or passed as `undefined`. The key has to be one the options declare, so a misspelt key is rejected as it is in a plain read.
+
 `mapValues` gives every key the callback's one return type – a key-dependent result would need a type lambda – so a caller whose callback depends on the key asserts the precise type itself. It visits what `Object.entries` visits: symbol keys are dropped and numeric keys reach the callback as strings.
 
 ### Deep Paths
@@ -198,6 +213,7 @@ A path is a tuple of keys. The `anyKey` wildcard traverses every property of an 
 
 - `Get<O, K>` – `O[K]` for a definitely-present key, `undefined` for an optional or absent one (a value merely annotated with an optional key may lack it); distributes over unions of objects
 - `GetOpt<O, K, Absent = undefined>` – `Get`'s counterpart for reading an options record: `O[K]` for a key that may be present, optional included, `Absent` for one that surely isn't; distributes over unions of objects, so a key only some of them carry still counts
+- `GetOptOr<O, K, Fallback>` – what `getOptOr` yields: `GetOpt<O, K>` with `Fallback` in place of `undefined`. It differs from `GetOpt`'s `Absent`, which stands in only for a key that surely isn't there and leaves an `undefined` that was passed as it is
 - `TrueKeys<O>` – the keys of a boolean record that map to `true`; the type-level "filter keys by predicate"
 - `OmitUndefined<O>`, `Replace<O, K, V>`, `Merge<T, U>`, `Spread<O, K>`, `Nest<O, NK, K>`, `DeepOmit<O, P>`, `DeepReplace<O, P, V>`, `FromEntries<A>` – the result types of the functions above; `TupleFromEntries<T>` is `FromEntries`' exact form for a tuple of entries
 - `ObjectEntry<K, V>` – a key/value pair

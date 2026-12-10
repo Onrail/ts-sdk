@@ -1109,7 +1109,7 @@ Nor does it reorder struct fields — and it must not: key order is wire order, 
 
 ### Tree Predicates
 
-Since the layout tree itself is public API, its semantic rules ship as functions for tooling authors: `isItem`/`isStruct`/`isLayout`, `hasFixed`/`hasAs`/`hasCustom`/`isOmitted` (with type-level counterparts `HasFixed`/`HasAs`/`HasCustom`/`IsOmitted`), the accessors `fixedOf`/`asOf`/`customOf`, and the switch-resolution helpers (`variantTagValue`, `findVariantByRawId`, `findVariantByTagValue`, `rawIdOf`). Anything a tree-walking consumer could get subtly wrong has exactly one implementation — these.
+Since the layout tree itself is public API, its semantic rules ship as functions for tooling authors: `isItem`/`isStruct`/`isLayout`, `hasFixed`/`hasAs`/`hasCustom`/`isOmitted` (with type-level counterparts `HasFixed`/`HasAs`/`HasCustom`/`IsOmitted`), the accessors `fixedOf`/`asOf`/`customOf`, `customTo`/`customFrom` (an item's conversion applied in either direction, a pass-through where it has none), `surfaceFixed` (the value a fixed item surfaces), and the switch-resolution helpers (`variantTagValue`, `findVariantByRawId`, `findVariantByTagValue`, `rawIdOf`). Anything a tree-walking consumer could get subtly wrong has exactly one implementation — these.
 
 ## Limitations
 

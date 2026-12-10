@@ -10,7 +10,7 @@ A collection of TypeScript utilities for building robust, type-safe blockchain a
 | [`@onrail-xyz/binary-layout`](./packages/binary-layout) | Declarative DSL for binary serialization/deserialization with strong typing |
 | [`@onrail-xyz/amount`](./packages/amount) | Type-safe amounts with units and arbitrary-precision arithmetic |
 | [`@onrail-xyz/common`](./packages/common) | Glue layer tying lower-level packages into practical building blocks |
-| [`@onrail-xyz/evm`](./packages/evm) | Ethereum/EVM utilities: ERC20 client, Multicall3 queries, EIP-2612 permits, binary layouts |
+| [`@onrail-xyz/evm`](./packages/evm) | Ethereum/EVM utilities: ERC20 and ERC721 clients, Multicall3 queries, EIP-2612 permits, binary layouts |
 | [`@onrail-xyz/svm`](./packages/svm) | Solana/SVM utilities and helpers |
 | [`@onrail-xyz/fork-svm`](./packages/fork-svm) | Anvil-style local SVM fork with lazy account fetching for testing |
 
@@ -73,14 +73,15 @@ Glue layer that ties the lower-level packages together:
 - **Optional-Kind Helpers**: `AmountOrAtomic` — APIs that return typed `Amount`s when given a kind and raw atomic `bigint`s otherwise
 
 ### evm
-Ethereum/EVM utilities built on [viem](https://www.npmjs.com/package/viem):
+A way to implement contract SDKs and query chain state that is more expressive and reusable than what [viem](https://www.npmjs.com/package/viem) provides while staying compatible with it, plus common EVM utilities:
 - **Contract Specs**: `contractFromSpec` turns a declarative interface definition into call-data composers and result parsers
+- **ABI Encoding**: `abiEncodedItem` gives a plain layout its ABI encoding — tuples, arrays and dynamic values included
 - **Layout Primitives**: Word-aligned binary layouts, function selectors, storage slot computation
-- **Error & Event Parsing**: `buildParseError` / `buildParseEvent` decode revert data and logs against their signatures
+- **Error, Event & Call Parsing**: `buildParseError` / `buildParseEvent` / `buildParseCall` decode revert data, logs and calldata against their signatures
 - **Batched Queries**: Multicall3-based read batching with block-consistent results
-- **ERC20 Client**: Compose approve, transfer, permit, and query call data
+- **Standard Contracts**: ERC20, ERC721, EIP-2612 permit, EIP-3009 and Multicall3 as ready-made specs and contracts
 - **EIP-712 / EIP-2612 / EIP-3009**: Domain reconstruction, permit and transfer-authorization message composition
-- **Hashing**: `keccak256` and `sha3_256` re-exports
+- **Hashing**: `keccak256`, bytes in and bytes out
 
 ### svm
 Solana/SVM utilities built on `@solana/kit`:

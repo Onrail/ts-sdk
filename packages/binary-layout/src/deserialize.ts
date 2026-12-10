@@ -7,7 +7,7 @@ import { deserializeNum, updateOffset, byteSwap } from "./numbers.js";
 import { calcStaticSize, itemBitSize,
          packedByteSize, laneBitSize, isBitGroup, type PackedWord } from "./size.js";
 import { getCachedFixedBytes, laneFixedWord, packedFixedBits } from "./serialize.js";
-import { isItem, structKeys, hasFixed, customOf, fixedOf,
+import { isItem, structKeys, hasFixed, customTo, fixedOf,
          surfaceFixed, endiannessOf, isOmitted, itemHasLayout,
          checkSize, checkLength, checkNumEquals, checkBytesEqual,
          findVariantByRawId, variantTagValue, fieldError, numBitWidth } from "./utils.js";
@@ -253,8 +253,7 @@ function unpackFields(
         decoded.push(value);
         bits += elemBits;
       }
-      const custom = customOf(item);
-      return [custom !== undefined ? custom.to(decoded) : decoded, bits];
+      return [customTo(item, decoded), bits];
     }
     case "packed": {
       const bits = laneBitSize(item);
@@ -267,13 +266,11 @@ function unpackFields(
         return [surfaceFixed(item), bits];
       }
 
-      const custom = customOf(item);
-
       //laneBitSize has already rejected an endianness on a bit range
       const lane =
         endiannessOf(item) === "little" ? byteSwap(wireBits, bits / bitsPerByte) : wireBits;
       const raw = unpackWord(item, lane, bits);
-      return [custom !== undefined ? custom.to(raw) : raw, bits];
+      return [customTo(item, raw), bits];
     }
     case "bytes": {
       if (isBitGroup(item)) {
@@ -281,8 +278,7 @@ function unpackFields(
           return unpackFixed(item, "group", word, offset, totalBits, bitOrder);
 
         const [raw, bits] = unpackFields(item.layout, word, offset, totalBits, bitOrder);
-        const custom = customOf(item);
-        return [custom !== undefined ? custom.to(raw) : raw, bits];
+        return [customTo(item, raw), bits];
       }
 
       //byte lanes: extract the lane in wire byte order and deserialize standalone
@@ -331,8 +327,7 @@ function finishRaw(item: Item, raw: NumType): any {
     checkNumEquals(fixedOf(item), raw);
     return surfaceFixed(item);
   }
-  const custom = customOf(item);
-  return custom !== undefined ? custom.to(raw) : raw;
+  return customTo(item, raw);
 }
 
 // ---- deserialization ----
@@ -383,7 +378,6 @@ function deserializeItem(item: Item, encoded: BytesChunk, reserved: TailReservat
         return surfaceFixed(item);
       }
 
-      const custom = customOf(item);
       if (itemHasLayout(item)) {
         let raw;
         if (expectedSize === undefined)
@@ -402,7 +396,7 @@ function deserializeItem(item: Item, encoded: BytesChunk, reserved: TailReservat
             );
         }
 
-        return custom !== undefined ? custom.to(raw) : raw;
+        return customTo(item, raw);
       }
 
       const start = encoded.offset;
@@ -412,19 +406,18 @@ function deserializeItem(item: Item, encoded: BytesChunk, reserved: TailReservat
       updateOffset(encoded, end - start);
 
       const value = encoded.bytes.subarray(start, end);
-      return custom !== undefined ? custom.to(value) : value;
+      return customTo(item, value);
     }
     case "array": {
       const { layout, length } = item;
       if (hasFixed(item)) {
         if (typeof length === "object")
-          checkLength((fixedOf(item) as RoArray<unknown>).length, readPrefix(length, encoded));
+          checkLength((fixedOf(item) as RoArray).length, readPrefix(length, encoded));
 
         consumeFixed(item, encoded);
         return surfaceFixed(item);
       }
 
-      const custom = customOf(item);
       const decoded: any[] = [];
 
       let count: number | null = null;
@@ -469,7 +462,7 @@ function deserializeItem(item: Item, encoded: BytesChunk, reserved: TailReservat
             `tail reserved past the flex array`);
       }
 
-      return custom !== undefined ? custom.to(decoded) : decoded;
+      return customTo(item, decoded);
     }
     case "switch": {
       if (hasFixed(item)) {
@@ -478,8 +471,7 @@ function deserializeItem(item: Item, encoded: BytesChunk, reserved: TailReservat
       }
 
       const decoded = deserializeSwitch(item, encoded, reserved, {});
-      const custom = customOf(item);
-      return custom !== undefined ? custom.to(decoded) : decoded;
+      return customTo(item, decoded);
     }
     case "packed": {
       const byteSize = packedByteSize(item);
@@ -490,8 +482,7 @@ function deserializeItem(item: Item, encoded: BytesChunk, reserved: TailReservat
 
       const word = BigInt(deserializeNum(encoded, byteSize, endiannessOf(item)));
       const raw = unpackWord(item, word, bitsPerByte * byteSize);
-      const custom = customOf(item);
-      return custom !== undefined ? custom.to(raw) : raw;
+      return customTo(item, raw);
     }
     case "codec": {
       if (hasFixed(item)) {
@@ -500,8 +491,7 @@ function deserializeItem(item: Item, encoded: BytesChunk, reserved: TailReservat
       }
 
       const raw = readCodec(item, encoded);
-      const custom = customOf(item);
-      return custom !== undefined ? custom.to(raw) : raw;
+      return customTo(item, raw);
     }
   }
 }

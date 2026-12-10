@@ -1,16 +1,16 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import type { ConstMap, MapLevels, ShapeLike, Brand,
-              ExtractTags, PreserveBrand, SameBrand, Get, Identity,
-              Ro, DeepRo, ApplyAliases, SuppressExpansion, Simplify } from "../src/index.js";
+import type { ConstMap, MapLevels, ShapeLike, Brand, ExtractTags,
+              PreserveBrand, SameBrand, Get, Identity, Ro, DeepRo,
+              ApplyAliases, SuppressExpansion, Simplify, Opts, OptionalArg } from "../src/index.js";
 import { mapTo, entries, valueIndexEntries, range, flatten,
-         chunk, zip, column, pickWithOrder, filterIndexes, pick,
-         omit, omitUndefined, replace, mapValues, merge, spread,
-         nest, deepOmit, deepReplace, anyKey, fromEntries,
-         constMap, mappingRows, uppercase, lowercase,
-         capitalize, uncapitalize, otherCap, stripPrefix, pipe,
-         identity, raise, tap, tryOr, map, fallback, ensure,
-         forbid, brand, assertEqual, assertDistinct, valueEquals } from "../src/index.js";
+         chunk, zip, column, pickWithOrder, filterIndexes,
+         pick, omit, omitUndefined, replace, mapValues,
+         merge, spread, nest, deepOmit, deepReplace, anyKey,
+         fromEntries, getOpt, getOptOr, constMap, mappingRows,
+         uppercase, lowercase, capitalize, uncapitalize, otherCap,
+         stripPrefix, pipe, identity, raise, tap, tryOr, map, fallback,
+         ensure, forbid, brand, assertEqual, assertDistinct, valueEquals } from "../src/index.js";
 import type { Assert } from "./typeAssert.js";
 import { pinEq, typeOnly } from "./typeAssert.js";
 
@@ -42,6 +42,20 @@ describe("ReadMe Array Utilities", () => {
 });
 
 describe("ReadMe Object Utilities", () => {
+  it("reading options", () => {
+    const sized = <const O extends Opts<{ size: number }> = {}>(...[opts]: OptionalArg<O>) => ({
+      plain:    opts?.size,
+      exact:    getOpt(opts, "size"),
+      fallback: getOptOr(opts, "size", 8),
+    });
+    const given   = sized({ size: 4 });
+    const omitted = sized();
+    pinEq<typeof given,   { plain: number | undefined, exact: 4, fallback: 4 }>(true);
+    pinEq<typeof omitted, { plain: number | undefined, exact: undefined, fallback: 8 }>(true);
+    assert.deepEqual(given,   { plain: 4, exact: 4, fallback: 4 });
+    assert.deepEqual(omitted, { plain: undefined, exact: undefined, fallback: 8 });
+  });
+
   it("shallow operations", () => {
     const picked   = pick({ a: 1, b: 2, c: 3 }, ["a", "b"]);
     const omitted  = omit({ a: 1, b: 2, c: 3 }, "c");

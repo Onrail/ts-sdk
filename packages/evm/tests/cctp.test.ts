@@ -3,48 +3,43 @@ import assert from "node:assert/strict";
 import type { Abi, Address } from "viem";
 import { encodeFunctionData, parseAbi } from "viem";
 import { type RoArray, hex } from "@onrail-xyz/utils";
-import { abiParam, uint256Item, addressItem, bytesParam } from "../src/layouting.js";
-import { abiFunction, contractFromSpec } from "../src/client.js";
+import { uint256Item } from "../src/layouting.js";
+import { abiType, abiFunction } from "../src/abi.js";
+import { contractFromSpec } from "../src/contract.js";
 
-const uint32Item  = { binary: "uint",  size:  4 } as const;
-const bytes32Item = { binary: "bytes", size: 32 } as const;
+const uint32  = abiType("uint32",  { binary: "uint",  size:  4 });
+const bytes32 = abiType("bytes32", { binary: "bytes", size: 32 });
+const uint256 = abiType("uint256", uint256Item);
 
-const destinationDomain    = abiParam("destinationDomain",    "uint32",  uint32Item );
-const minFinalityThreshold = abiParam("minFinalityThreshold", "uint32",  uint32Item );
-const recipient            = abiParam("recipient",            "bytes32", bytes32Item);
-const mintRecipient        = abiParam("mintRecipient",        "bytes32", bytes32Item);
-const destinationCaller    = abiParam("destinationCaller",    "bytes32", bytes32Item);
-const amount               = abiParam("amount",               "uint256", uint256Item);
-const maxFee               = abiParam("maxFee",               "uint256", uint256Item);
-const burnToken            = abiParam("burnToken",            "address", addressItem);
+const sendMessage = {
+  destinationDomain:    uint32,
+  recipient:            bytes32,
+  destinationCaller:    bytes32,
+  minFinalityThreshold: uint32,
+} as const;
 
 const spec = [
-  abiFunction("sendMessage",
-    [destinationDomain, recipient, destinationCaller, minFinalityThreshold,
-     bytesParam("messageBody")],
-    (destinationDomain, recipient, destinationCaller, minFinalityThreshold, messageBody) =>
-      ({ destinationDomain, recipient, destinationCaller, minFinalityThreshold, messageBody })),
+  abiFunction("sendMessage", { ...sendMessage, messageBody: "bytes" }),
 
-  abiFunction("depositForBurnWithHook",
-    [amount, destinationDomain, mintRecipient, burnToken, destinationCaller, maxFee,
-     minFinalityThreshold, bytesParam("hookData")],
-    (amount, destinationDomain, mintRecipient, burnToken, destinationCaller, maxFee,
-     minFinalityThreshold, hookData) =>
-      ({ amount, destinationDomain, mintRecipient, burnToken, destinationCaller, maxFee,
-         minFinalityThreshold, hookData })),
+  abiFunction("depositForBurnWithHook", {
+    amount:               uint256,
+    destinationDomain:    uint32,
+    mintRecipient:        bytes32,
+    burnToken:            "address",
+    destinationCaller:    bytes32,
+    maxFee:               uint256,
+    minFinalityThreshold: uint32,
+    hookData:             "bytes",
+  }),
 ] as const;
 
 //a hook payload the trailing bytes carries as a layout rather than raw bytes
-const hook = { recipient: bytes32Item, fee: uint256Item } as const;
+const hook = { recipient: bytes32.layout, fee: uint256Item } as const;
 
 //the contextual type of an inline spec displaces `abiFunction`'s output-layout default, so a
 //  spec is bound before it is handed over
 const typedSpec = [
-  abiFunction("sendMessage",
-    [destinationDomain, recipient, destinationCaller, minFinalityThreshold,
-     bytesParam("messageBody", { layout: hook })],
-    (destinationDomain, recipient, destinationCaller, minFinalityThreshold, messageBody) =>
-      ({ destinationDomain, recipient, destinationCaller, minFinalityThreshold, messageBody })),
+  abiFunction("sendMessage", { ...sendMessage, messageBody: abiType("bytes", hook) }),
 ] as const;
 
 const messenger = "0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d" as Address;
@@ -65,7 +60,10 @@ describe("CCTP: a trailing bytes parameter", () => {
     it(`sendMessage matches viem for a ${size}-byte messageBody`, () => {
       const body = new Uint8Array(size).map((_, i) => (i * 7 + 1) & 0xff);
       assert.strictEqual(
-        hex.encode(c.sendMessage(7, b32(0xaa), b32(0xbb), 1000, body).data, true),
+        hex.encode(c.sendMessage({
+          destinationDomain: 7, recipient: b32(0xaa), destinationCaller: b32(0xbb),
+          minFinalityThreshold: 1000, messageBody: body,
+        }).data, true),
         viemHex("sendMessage",
           [7, hex.encode(b32(0xaa), true), hex.encode(b32(0xbb), true), 1000,
            hex.encode(body, true)]),
@@ -92,8 +90,10 @@ describe("CCTP: a trailing bytes parameter", () => {
     payload.set(b32(0xdd));
     payload[63] = 42;
     assert.strictEqual(
-      hex.encode(typed.sendMessage(7, b32(0xaa), b32(0xbb), 1000,
-        { recipient: b32(0xdd), fee: 42n }).data, true),
+      hex.encode(typed.sendMessage({
+        destinationDomain: 7, recipient: b32(0xaa), destinationCaller: b32(0xbb),
+        minFinalityThreshold: 1000, messageBody: { recipient: b32(0xdd), fee: 42n },
+      }).data, true),
       viemHex("sendMessage",
         [7, hex.encode(b32(0xaa), true), hex.encode(b32(0xbb), true), 1000,
          hex.encode(payload, true)]),

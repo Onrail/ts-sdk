@@ -1,39 +1,24 @@
 import type { Address } from "viem";
 import type { OptionalArg } from "@onrail-xyz/utils";
 import type { KindWithAtomic } from "@onrail-xyz/amount";
-import { paddedSlotLayout, evmAmountItem,
-         abiStringItem, sigVariant, addressParam, amountParam } from "./layouting.js";
-import type { ContractMethods } from "./client.js";
-import { abiFunction, contractFromSpec } from "./client.js";
+import { abiFunction, sigVariant, indexed } from "./abi.js";
+import { abiAmount } from "./abiExtensions.js";
+import { type ContractMethods, contractFromSpec } from "./contract.js";
 
-const decimalsItem = paddedSlotLayout({ binary: "uint", size: 1 } as const);
-
-const from    = addressParam("from"   );
-const to      = addressParam("to"     );
-const owner   = addressParam("owner"  );
-const spender = addressParam("spender");
-
-const valueParam = <const K extends KindWithAtomic | undefined = undefined>(
-  ...kind: OptionalArg<K>
-) =>
-  amountParam("value", "uint256", ...kind);
-
-const erc20Spec = <const K extends KindWithAtomic | undefined = undefined>(
+export const erc20Spec = <const K extends KindWithAtomic | undefined = undefined>(
   ...kind: OptionalArg<K>
 ) => {
-  const value      = valueParam(...kind);
-  const amountItem = evmAmountItem(...kind);
-  const abiF = abiFunction;
+  const value = abiAmount("uint256", ...kind);
   return [
-    abiF("name",         [],                ()                => ({}),              abiStringItem),
-    abiF("symbol",       [],                ()                => ({}),              abiStringItem),
-    abiF("decimals",     [],                ()                => ({}),               decimalsItem),
-    abiF("totalSupply",  [],                ()                => ({}),                 amountItem),
-    abiF("balanceOf",    [owner],           owner             => ({ owner }),          amountItem),
-    abiF("allowance",    [owner, spender],  (owner, spender)  => ({ owner, spender }), amountItem),
-    abiF("approve",      [spender, value],  (spender, value)  => ({ spender, value })            ),
-    abiF("transfer",     [to, value],       (to, value)       => ({ to, value })                 ),
-    abiF("transferFrom", [from, to, value], (from, to, value) => ({ from, to, value })           ),
+    abiFunction("name",         {},                                         "string"),
+    abiFunction("symbol",       {},                                         "string"),
+    abiFunction("decimals",     {},                                         "uint8" ),
+    abiFunction("totalSupply",  {},                                         value   ),
+    abiFunction("balanceOf",    { owner:   "address" },                     value   ),
+    abiFunction("transfer",     { to:      "address", value }                       ),
+    abiFunction("transferFrom", { from:    "address", to: "address", value }        ),
+    abiFunction("approve",      { spender: "address", value }                       ),
+    abiFunction("allowance",    { owner:   "address", spender: "address" }, value   ),
   ] as const;
 };
 
@@ -47,23 +32,21 @@ export const erc20 = <const K extends KindWithAtomic | undefined = undefined>(
 export const erc20Events = <const K extends KindWithAtomic | undefined = undefined>(
   ...kind: OptionalArg<K>
 ) => {
-  const value = valueParam(...kind);
+  const value = abiAmount("uint256", ...kind);
+  const party = indexed("address");
   return [
-    sigVariant("Transfer", from,  to,      value),
-    sigVariant("Approval", owner, spender, value),
+    sigVariant("Transfer", { from:  party, to:      party, value }),
+    sigVariant("Approval", { owner: party, spender: party, value }),
   ] as const;
 };
 
-const allowanceAdjustersSpec = <const K extends KindWithAtomic | undefined = undefined>(
+export const allowanceAdjustersSpec = <const K extends KindWithAtomic | undefined = undefined>(
   ...kind: OptionalArg<K>
 ) => {
-  const addedValue      = amountParam("addedValue",      "uint256", ...kind);
-  const subtractedValue = amountParam("subtractedValue", "uint256", ...kind);
+  const value = abiAmount("uint256", ...kind);
   return [
-    abiFunction("increaseAllowance", [spender, addedValue],
-      (spender, addedValue) => ({ spender, addedValue })),
-    abiFunction("decreaseAllowance", [spender, subtractedValue],
-      (spender, subtractedValue) => ({ spender, subtractedValue })),
+    abiFunction("increaseAllowance", { spender: "address", addedValue:      value }),
+    abiFunction("decreaseAllowance", { spender: "address", subtractedValue: value }),
   ] as const;
 };
 

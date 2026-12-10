@@ -1,6 +1,6 @@
 import type { Address, Hex } from "viem";
 import type { RoUint8Array, RoArray, StrRecord, Simplify, DeepRo } from "@onrail-xyz/utils";
-import { bytes, hex, utf8, mapValues } from "@onrail-xyz/utils";
+import { bytes, hex, utf8, mapValues, raise } from "@onrail-xyz/utils";
 import type { Layout, Item, DeriveType } from "@onrail-xyz/binary-layout";
 import { serialize } from "@onrail-xyz/binary-layout";
 import { hashItem } from "@onrail-xyz/common";
@@ -55,12 +55,26 @@ export type Eip712Data<Message = StrRecord> = {
   readonly message:     DeepRo<Message>;
 };
 
-export type ViemTypedData<T> =
+type BytesAsHex<T> =
   T extends RoUint8Array
   ? Hex
   : T extends object
-  ? { readonly [K in keyof T]: ViemTypedData<T[K]> }
+  ? { readonly [K in keyof T]: BytesAsHex<T[K]> }
   : T;
+
+//viem takes `types.EIP712Domain` as the domain's exact field list and demands a domain with every
+//  field the list's type admits. A list that is not a tuple - one filtered at run time, as
+//  eip712DomainType's is - admits all five, which no domain has, so its type is withheld and viem
+//  accepts whichever fields the domain carries; the value keeps the list, which is the one viem
+//  derives itself. A tuple is passed on, and viem checks the domain against it
+type WithoutOpenDomainType<T> =
+  T extends { readonly types: infer Ty extends { readonly EIP712Domain: RoArray } }
+  ? number extends Ty["EIP712Domain"]["length"]
+    ? Omit<T, "types"> & { readonly types: Omit<Ty, "EIP712Domain"> }
+    : T
+  : T;
+
+export type ViemTypedData<T> = BytesAsHex<WithoutOpenDomainType<T>>;
 
 //viem spells bytes values as hex where this package speaks bytes: every bytes leaf of domain and
 //  message is converted so that consumers hand the result straight to signTypedData/hashTypedData
@@ -97,22 +111,18 @@ type WordItem<T extends string> =
   ? BytesNItem<N>
   : never;
 
-const wordItem = (type: string): Item => {
-  if (type === "bool")
-    return abiBoolItem;
-  if (type === "address")
-    return abiAddressItem;
-  if (/^uint\d+$/.test(type))
-    return uint256Item;
-  if (/^int\d+$/.test(type))
-    return int256Item;
-
-  const bytesN = /^bytes(\d+)$/.exec(type);
-  if (bytesN !== null)
-    return bytesNItem(Number(bytesN[1]));
-
-  throw new Error(`EIP-712 type '${type}' has no encodeData word - only atomic types are encoded`);
-};
+const wordItem = (type: string): Item =>
+  type === "bool"
+  ? abiBoolItem
+  : type === "address"
+  ? abiAddressItem
+  : /^uint\d+$/.test(type)
+  ? uint256Item
+  : /^int\d+$/.test(type)
+  ? int256Item
+  : /^bytes\d+$/.test(type)
+  ? bytesNItem(Number(type.slice("bytes".length)))
+  : raise(`EIP-712 type '${type}' has no encodeData word - only atomic types are encoded`);
 
 export type Eip712EncodeDataLayout<F extends RoArray<Eip712Field>> =
   { readonly [E in F[number] as E["name"]]: WordItem<E["type"]> };

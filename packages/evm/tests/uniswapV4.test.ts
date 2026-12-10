@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import type { Abi, Address } from "viem";
 import { encodeFunctionData, parseAbi, toFunctionSelector } from "viem";
 import { hex } from "@onrail-xyz/utils";
-import { abiParam, uint256Item,
-         selectorOf, paddedSlotLayout, bytesParam } from "../src/layouting.js";
-import { abiFunction, contractFromSpec } from "../src/client.js";
+import { uint256Item, selectorOf } from "../src/layouting.js";
+import { abiType, abiFunction } from "../src/abi.js";
+import { contractFromSpec } from "../src/contract.js";
+import { pinEq } from "./typeAssert.js";
 
 const int24Item  = { binary: "int",  size: 3  } as const;
 const int256Item = { binary: "int",  size: 32 } as const;
@@ -19,35 +20,28 @@ const POOL_KEY = "(address,address,uint24,int24,address)";
 const MODLIQ   = "(int24,int24,int256,bytes32)";
 const SWAPP    = "(bool,int256,uint160)";
 
-//a static tuple's members each occupy a whole slot, so each is padded onto one
-const slot = paddedSlotLayout;
+//the tuple types put every member on a word of its own, so the structs state no padding
+const key = abiType(POOL_KEY, {
+  currency0: addrItem, currency1: addrItem, fee: uint24Item,
+  tickSpacing: int24Item, hooks: addrItem,
+});
 
-const key = abiParam("key", POOL_KEY, { binary: "bytes", layout: {
-  currency0: slot(addrItem), currency1: slot(addrItem), fee: slot(uint24Item),
-  tickSpacing: slot(int24Item), hooks: slot(addrItem),
-} } as const);
+const modParams = abiType(MODLIQ, {
+  tickLower: int24Item, tickUpper: int24Item, liquidityDelta: int256Item, salt: b32Item,
+});
 
-const modParams = abiParam("params", MODLIQ, { binary: "bytes", layout: {
-  tickLower: slot(int24Item), tickUpper: slot(int24Item),
-  liquidityDelta: slot(int256Item), salt: slot(b32Item),
-} } as const);
+const swapParams = abiType(SWAPP, {
+  zeroForOne: boolItm, amountSpecified: int256Item, sqrtPriceLimitX96: uint160Item,
+});
 
-const swapParams = abiParam("params", SWAPP, { binary: "bytes", layout: {
-  zeroForOne: slot(boolItm), amountSpecified: slot(int256Item),
-  sqrtPriceLimitX96: slot(uint160Item),
-} } as const);
+const uint256  = abiType("uint256", uint256Item);
+const hookData = "bytes";
 
 const spec = [
-  abiFunction("initialize", [key, abiParam("sqrtPriceX96", "uint160", uint160Item)],
-    (key, sqrtPriceX96) => ({ key, sqrtPriceX96 })),
-  abiFunction("modifyLiquidity", [key, modParams, bytesParam("hookData")],
-    (key, params, hookData) => ({ key, params, hookData })),
-  abiFunction("swap", [key, swapParams, bytesParam("hookData")],
-    (key, params, hookData) => ({ key, params, hookData })),
-  abiFunction("donate",
-    [key, abiParam("amount0", "uint256", uint256Item), abiParam("amount1", "uint256", uint256Item),
-     bytesParam("hookData")],
-    (key, amount0, amount1, hookData) => ({ key, amount0, amount1, hookData })),
+  abiFunction("initialize",      { key, sqrtPriceX96: abiType("uint160", uint160Item) }),
+  abiFunction("modifyLiquidity", { key, params: modParams,  hookData }),
+  abiFunction("swap",            { key, params: swapParams, hookData }),
+  abiFunction("donate",          { key, amount0: uint256, amount1: uint256, hookData }),
 ] as const;
 
 const pm = "0x000000000004444c5dc75cB358380D2e3dE08A90" as Address;
@@ -88,7 +82,8 @@ describe("Uniswap v4: static structs and the selector", () => {
 
   it("initialize: full calldata matches viem (all values positive)", () => {
     assert.strictEqual(
-      hex.encode(c.initialize(ourKey, 79228162514264337593543950336n).data, true),
+      hex.encode(
+        c.initialize({ key: ourKey, sqrtPriceX96: 79228162514264337593543950336n }).data, true),
       encodeFunctionData({ abi: v4Abi, functionName: "initialize",
         args: [poolKey, 79228162514264337593543950336n] }),
     );
@@ -96,9 +91,11 @@ describe("Uniswap v4: static structs and the selector", () => {
 
   it("swap: full calldata matches viem, positive amountSpecified", () => {
     assert.strictEqual(
-      hex.encode(c.swap(ourKey,
-        { zeroForOne: 1, amountSpecified: 1000n, sqrtPriceLimitX96: 4295128740n },
-        new Uint8Array(0)).data, true),
+      hex.encode(c.swap({
+        key:      ourKey,
+        params:   { zeroForOne: 1, amountSpecified: 1000n, sqrtPriceLimitX96: 4295128740n },
+        hookData: new Uint8Array(0),
+      }).data, true),
       encodeFunctionData({ abi: v4Abi, functionName: "swap",
         args: [poolKey, { zeroForOne: true, amountSpecified: 1000n,
                           sqrtPriceLimitX96: 4295128740n }, "0x"] }),
@@ -107,9 +104,12 @@ describe("Uniswap v4: static structs and the selector", () => {
 
   it("modifyLiquidity: negative ticks sign-extend, matching viem", () => {
     assert.strictEqual(
-      hex.encode(c.modifyLiquidity(ourKey,
-        { tickLower: -887220, tickUpper: 887220, liquidityDelta: 10n ** 18n,
-          salt: new Uint8Array(32) }, new Uint8Array(0)).data, true),
+      hex.encode(c.modifyLiquidity({
+        key:      ourKey,
+        params:   { tickLower: -887220, tickUpper: 887220, liquidityDelta: 10n ** 18n,
+                    salt: new Uint8Array(32) },
+        hookData: new Uint8Array(0),
+      }).data, true),
       encodeFunctionData({ abi: v4Abi, functionName: "modifyLiquidity",
         args: [poolKey, { tickLower: -887220, tickUpper: 887220, liquidityDelta: 10n ** 18n,
                           salt: `0x${"00".repeat(32)}` }, "0x"] }),
@@ -118,7 +118,10 @@ describe("Uniswap v4: static structs and the selector", () => {
 
   it("donate: a static tuple ahead of the trailing bytes places the offset correctly", () => {
     assert.strictEqual(
-      hex.encode(c.donate(ourKey, 1n, 2n, new Uint8Array([9])).data, true),
+      hex.encode(
+        c.donate({ key: ourKey, amount0: 1n, amount1: 2n, hookData: new Uint8Array([9]) }).data,
+        true,
+      ),
       encodeFunctionData({ abi: v4Abi, functionName: "donate",
         args: [poolKey, 1n, 2n, "0x09"] }),
     );
@@ -126,36 +129,33 @@ describe("Uniswap v4: static structs and the selector", () => {
 
   it("a signed item's own conversion survives the widening", () => {
     //a tick spelled as a domain type: the conversion speaks the declared int24 width, and the
-    //  slot's widening has to wrap it rather than replace it
+    //  word's widening has to wrap it rather than replace it
     const tickItem = { binary: "int", size: 3, custom: {
       to:   (n: number) => ({ tick: n }),
       from: (t: { tick: number }) => t.tick,
     } } as const;
-    //the param is named apart from the domain object's key: a single-key object whose key
-    //  matches the sole param is the object form, which `resolveArgs` cannot tell from a value
-    const tickSpec = [
-      abiFunction("poke", [abiParam("lower", "int24", tickItem)], lower => ({ lower })),
-    ] as const;
+    //the param shares its name with the domain object's key: a positional call could not tell
+    //  the two apart, which is why the param was once named `lower`
+    const tickSpec = [abiFunction("poke", { tick: abiType("int24", tickItem) })] as const;
     const poked = contractFromSpec(pm, tickSpec);
 
     assert.strictEqual(
-      hex.encode(poked.poke({ tick: -887220 }).data, true),
+      hex.encode(poked.poke({ tick: { tick: -887220 } }).data, true),
       encodeFunctionData({
         abi: parseAbi(["function poke(int24 tick)"]),
         functionName: "poke", args: [-887220],
       }),
     );
-    assert.throws(() => poked.poke({ tick: 1 << 23 }), /does not fit a signed 24-bit slot/);
+    assert.throws(() => poked.poke({ tick: { tick: 1 << 23 } }), /does not fit an int24/);
   });
 
   it("an int24 keeps its `number` surface and rejects an out-of-range value", () => {
-    const tick: number = c.modifyLiquidity.length === 3 ? -887220 : 0;
-    assert.strictEqual(typeof tick, "number");
+    const params = { tickLower: 1 << 23, tickUpper: 0, liquidityDelta: 0n,
+                     salt: new Uint8Array(32) };
+    pinEq<Parameters<typeof c.modifyLiquidity>[0]["params"]["tickLower"], number>(true);
     assert.throws(
-      () => c.modifyLiquidity(ourKey,
-        { tickLower: 1 << 23, tickUpper: 0, liquidityDelta: 0n, salt: new Uint8Array(32) },
-        new Uint8Array(0)),
-      /does not fit a signed 24-bit slot/,
+      () => c.modifyLiquidity({ key: ourKey, params, hookData: new Uint8Array(0) }),
+      /does not fit an int24/,
     );
   });
 });

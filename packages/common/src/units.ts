@@ -224,3 +224,26 @@ export interface SolKind extends Identity<typeof _SolKind> {}
 export const Sol = _SolKind as SolKind;
 export type  Sol = Amount<typeof Sol>;
 export const sol = Amount.ofKind(Sol);
+
+//what a chain meters execution in, and what its fees are priced per: a gas price is a rate of the
+//  native token over Gas, a compute unit price one over ComputeUnit
+
+const _GasKind = kind(
+  "Gas",
+  toDecimalUnits([[0, [{ symbol: "gas" }]]]),
+  { human: "gas", atomic: "gas" },
+);
+export interface GasKind extends Identity<typeof _GasKind> {}
+export const Gas = _GasKind as GasKind;
+export type  Gas = Amount<typeof Gas>;
+export const gas = Amount.ofKind(Gas);
+
+const _ComputeUnitKind = kind(
+  "ComputeUnit",
+  toDecimalUnits([[0, [{ symbol: "CU" }]]]),
+  { human: "CU", atomic: "CU" },
+);
+export interface ComputeUnitKind extends Identity<typeof _ComputeUnitKind> {}
+export const ComputeUnit = _ComputeUnitKind as ComputeUnitKind;
+export type  ComputeUnit = Amount<typeof ComputeUnit>;
+export const computeUnit = Amount.ofKind(ComputeUnit);

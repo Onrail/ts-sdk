@@ -25,6 +25,16 @@ export type SerializationQueue = {
   position: number,
 };
 
+const pushRaw = (item: Item, data: any, queue?: SerializationQueue): any => {
+  const custom = customOf(item);
+  if (custom === undefined)
+    return data;
+
+  const raw = custom.from(data);
+  queue?.entries.push(raw);
+  return raw;
+};
+
 export function calcSizeForSerialization<const L extends Layout>(
   layout: L,
   data:   DeriveType<L>
@@ -71,7 +81,6 @@ function calcItemSize(
     case "bytes": {
       const size = (item as { size?: Count }).size;
       const prefix = typeof size === "object" ? size : undefined;
-      const custom = customOf(item);
       const fixed = fixedOf(item);
 
       //fixed: the content is a constant, rendered once into the cache - no traversal, no queue
@@ -82,11 +91,7 @@ function calcItemSize(
       }
 
       //with custom, traversal happens on the raw conversion result
-      let raw = data;
-      if (custom !== undefined) {
-        raw = custom.from(data);
-        queue?.entries.push(raw);
-      }
+      const raw = pushRaw(item, data, queue);
 
       //reserve the payload size slot before recursing so the serializer pops it pre-order
       const slot = queue !== undefined && prefix !== undefined ? queue.entries.length : -1;
@@ -113,12 +118,7 @@ function calcItemSize(
         return (typeof length === "object" ? prefixEncodedWidth(length, fixed.length) : 0)
           + getCachedFixedBytes(item).length;
 
-      const custom = customOf(item);
-      let raw = data;
-      if (custom !== undefined) {
-        raw = custom.from(data);
-        queue?.entries.push(raw);
-      }
+      const raw = pushRaw(item, data, queue);
 
       checkItemLength(item, raw.length);
       let size = typeof length === "object" ? prefixEncodedWidth(length, raw.length) : 0;
@@ -131,12 +131,7 @@ function calcItemSize(
       if (fixedOf(item) !== undefined)
         return getCachedFixedBytes(item).length;
 
-      const custom = customOf(item);
-      let raw = data;
-      if (custom !== undefined) {
-        raw = custom.from(data);
-        queue?.entries.push(raw);
-      }
+      const raw = pushRaw(item, data, queue);
 
       const tagValue = raw[item.tag];
       const variant = findVariantByTagValue(item, tagValue);
@@ -151,12 +146,7 @@ function calcItemSize(
       if (fixed !== undefined)
         return item.sizeOf(fixed);
 
-      const custom = customOf(item);
-      let raw = data;
-      if (custom !== undefined) {
-        raw = custom.from(data);
-        queue?.entries.push(raw);
-      }
+      const raw = pushRaw(item, data, queue);
 
       return item.sizeOf(raw);
     }
@@ -357,7 +347,7 @@ function _itemBitSize(layout: Layout): number {
       //fixed: the sequence is a constant - its length is static
       const fixed = fixedOf(item);
       if (length === undefined && fixed !== undefined)
-        return (fixed as RoArray<unknown>).length * itemBitSize(item.layout);
+        return (fixed as RoArray).length * itemBitSize(item.layout);
 
       throw new Error(`arrays inside packed layouts must have a fixed length`);
     }

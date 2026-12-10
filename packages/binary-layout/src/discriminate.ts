@@ -6,7 +6,7 @@ import { deserialize } from "./deserialize.js";
 import { getCachedFixedBytes, internalSerialize } from "./serialize.js";
 import { internalCalcSize, calcStaticSize, packedByteSize } from "./size.js";
 import { isItem, structKeys, hasFixed,
-         customOf, fixedOf, isRangeId, itemHasLayout } from "./utils.js";
+         hasCustom, fixedOf, isRangeId, itemHasLayout } from "./utils.js";
 
 type LayoutIndex = number;
 
@@ -114,7 +114,7 @@ function prefixMeta(
     return { bounds: [0, 0], countMax: Infinity };
 
   //only a conversion-free uint prefix has a knowable maximum count
-  const countMax = prefix.binary === "uint" && customOf(prefix as Item) === undefined
+  const countMax = prefix.binary === "uint" && !hasCustom(prefix as Item)
     ? uintPrefixMax((prefix as { size: number }).size)
     : Infinity;
 
@@ -209,7 +209,7 @@ function layoutItemMeta(
       const { length } = item;
       if (hasFixed(item)) {
         const prefix = typeof length === "object" ? length : undefined;
-        const count = (fixedOf(item) as RoArray<unknown>).length;
+        const count = (fixedOf(item) as RoArray).length;
         return fixedItemMeta(item, prefix, count, offset, fixedBytes);
       }
 

@@ -1,82 +1,33 @@
-import type { Abi, AbiStateMutability, Address, Hex, PublicClient, ParseAbi,
-              ContractFunctionName, ContractFunctionArgs, ContractFunctionReturnType } from "viem";
-import { multicall3Abi, encodeFunctionData, decodeFunctionResult, parseAbi } from "viem";
-import type { RoUint8Array, RoArray, RoPair } from "@onrail-xyz/utils";
+import type { Address, Hex, PublicClient } from "viem";
+import type { RoUint8Array, RoArray } from "@onrail-xyz/utils";
 import { type MaybeArray, isArray,
          isUint8Array, throwOnNullish, hex, unixTime } from "@onrail-xyz/utils";
 import type { Layout, DeriveType } from "@onrail-xyz/binary-layout";
-import { serialize, deserialize } from "@onrail-xyz/binary-layout";
-import type { SigNameOf } from "./layouting.js";
-import { sigNameOf } from "./layouting.js";
+import { deserialize } from "@onrail-xyz/binary-layout";
+import { multicall3 } from "./multicall3.js";
 
-// ---- ABI string type utilities ----
-//signatures omit the `function` keyword: "balanceOf(address) view returns (uint256)"
-
-//viem couldn't be bothered to think about the order of their type parameters and what their users
-//  actually need, so we have to drag in AbiStateMutability when we don't care about it
-type ViemResolve<A extends Abi, N extends ContractFunctionName<A>, T extends "params" | "return"> =
-  T extends "params"
-  ? ContractFunctionArgs<A, AbiStateMutability, N>
-  : ContractFunctionReturnType<A, AbiStateMutability, N>;
-
-type AbiResolve<S extends string, T extends "params" | "return"> =
-  string extends S
-  ? T extends "params"
-    ? RoArray
-    : unknown
-  : ParseAbi<[`function ${S}`]> extends infer A extends Abi
-  ? SigNameOf<S> extends infer N extends ContractFunctionName<A>
-    ? ViemResolve<A, N, T>
-    : never
-  : never;
-
-type AbiParameters<S extends string> = AbiResolve<S, "params">;
-
-export type QueryAbiReturn<S extends string> = AbiResolve<S, "return">;
-
-export type QueryAbiPair<S extends string = string> = RoPair<S, AbiParameters<S>>;
-
-export type QueryLayoutTriple<CL extends Layout = Layout, RL extends Layout = Layout> =
-  readonly [CL, DeriveType<CL>, RL];
-
-export type QueryCallData = RoUint8Array | QueryLayoutTriple | QueryAbiPair;
-
-// ---- QueryCall ----
-
-export type QueryCall<D extends QueryCallData = QueryCallData> =
-  { readonly to: Address; readonly data: D; readonly allowFailure?: boolean };
-
-type _CheckCall<C> =
-  C extends { data: infer D }
-  ? D extends RoUint8Array
-    ? RoUint8Array
-    : D extends QueryLayoutTriple<infer CL extends Layout, infer RL extends Layout>
-    ? QueryLayoutTriple<CL, RL>
-    : D extends QueryAbiPair<infer S extends string>
-    ? QueryAbiPair<S>
-    : never
-  : never;
-
-type CheckCall<C> = Omit<C, "data"> & { data: _CheckCall<C> };
-
-type CheckCalls<A> =
-  A extends RoArray<QueryCall>
-  ? { [K in keyof A]: CheckCall<A[K]> }
-  : CheckCall<A>;
+//a call is its target and calldata. With an output, a layout for what the function returns, the
+//  result is that layout's value, and the returned bytes without
+export type QueryCall<L extends Layout = Layout> = {
+  readonly to:            Address;
+  readonly data:          RoUint8Array;
+  readonly output?:       L | undefined;
+  readonly allowFailure?: boolean;
+};
 
 // ---- Result type mapping ----
 
-type ResultOf<D> =
-  D extends RoUint8Array                                       ? RoUint8Array      :
-  D extends QueryLayoutTriple<Layout, infer RL extends Layout> ? DeriveType<RL>    :
-  D extends QueryAbiPair<infer S extends string>               ? QueryAbiReturn<S> :
-  never;
+//distributes: an output that may be undefined yields both
+type ByOutput<L> = L extends Layout ? DeriveType<L> : RoUint8Array;
+
+type ResultOf<C extends QueryCall> =
+  "output" extends keyof C ? ByOutput<C["output"]> : RoUint8Array;
 
 type WrappedResult<C extends QueryCall> =
-  { success: true; data: ResultOf<C["data"]> } | { success: false; data: RoUint8Array };
+  { success: true; data: ResultOf<C> } | { success: false; data: RoUint8Array };
 
 type ByAllowFailure<F, C extends QueryCall> =
-  F extends true ? WrappedResult<C> : ResultOf<C["data"]>; //intentional distribution
+  F extends true ? WrappedResult<C> : ResultOf<C>; //intentional distribution
 
 type CallResult<C> = C extends QueryCall ? ByAllowFailure<C["allowFailure"], C> : never;
 
@@ -90,72 +41,42 @@ export type QueryResultWithMeta<A extends MaybeArray<QueryCall>> =
 
 // ---- Runtime encoding/decoding ----
 
-const viemAbi = (sig: string) => ({
-  abi:          parseAbi([`function ${sig}` as string]) as Abi,
-  functionName: sigNameOf(sig),
-} as const);
+type Aggregate3       = ReturnType<typeof multicall3<undefined>>["aggregate3"];
+type Aggregate3Result = DeriveType<ReturnType<Aggregate3>["output"]>[number];
 
-const encodeCallData = (data: QueryCallData): Hex =>
-  !Array.isArray(data)
-  ? hex.encode(data as RoUint8Array, true)
-  : typeof data[0] === "string"
-  ? encodeFunctionData({ ...viemAbi(data[0]), args: data[1] })
-  : hex.encode(serialize(data[0], data[1]), true)
+const processResult = (call: QueryCall, { success, returnData }: Aggregate3Result) => {
+  if (!success && !call.allowFailure)
+    throw new Error(`Call to ${call.to} reverted: ${hex.encode(returnData, true)}`);
 
-const decodeResult = (data: QueryCallData, returnData: Hex) =>
-  !Array.isArray(data)
-  ? hex.decode(returnData)
-  : typeof data[0] === "string"
-  ? decodeFunctionResult({ ...viemAbi(data[0]), data: returnData })
-  : deserialize(data[2], hex.decode(returnData));
-
-const processResult = (
-  call: QueryCall,
-  raw: ViemResolve<typeof multicall3Abi, "aggregate3", "return">[number],
-) => {
-  const { success, returnData } = raw;
-  const data = success ? decodeResult(call.data, returnData) : hex.decode(returnData);
-
-  if (!raw.success && !call.allowFailure)
-    throw new Error(`Call to ${call.to} reverted: ${hex.encode(data as RoUint8Array, true)}`);
-
+  const data =
+    success && call.output !== undefined ? deserialize(call.output, returnData) : returnData;
   return call.allowFailure ? { success, data } : data;
 };
 
 // ---- createQuery ----
 
-//Multicall3's deterministic deployment puts it at the same address on nearly every chain, but a
-//  few (zkSync and friends) deviate, hence the chain config takes precedence when it has an entry
-const canonicalMulticall3 = "0xcA11bde05977b3631167028862bE2a173976CA11" as const;
-const multicall3Of = (viemClient: PublicClient) =>
-  viemClient.chain?.contracts?.multicall3?.address ?? canonicalMulticall3;
+//a chain whose Multicall3 is not at the canonical address states its own in viem's chain config
+const aggregate3Of = (viemClient: PublicClient) =>
+  multicall3(viemClient.chain?.contracts?.multicall3?.address).aggregate3;
 
-const encodeAggregate3 = (calls: RoArray<QueryCall>): Hex =>
-  encodeFunctionData({
-    abi:          multicall3Abi,
-    functionName: "aggregate3",
-    args:         [calls.map(c => ({
-                    target:       c.to,
-                    allowFailure: true,
-                    callData:     encodeCallData(c.data),
-                  }))],
+//the batch as one call of Multicall3's, and that call run at a given block
+const batchRunner = (
+  viemClient: PublicClient,
+  aggregate3: Aggregate3,
+  calls:      RoArray<QueryCall>,
+) => {
+  const { to, data: callData, output } = aggregate3({
+    calls: calls.map(c => ({ target: c.to, allowFailure: true, callData: c.data })),
   });
+  const data = hex.encode(callData, true);
+  return (blockHash: Hex) =>
+    viemClient.request({
+      method: "eth_call",
+      params: [{ to, data }, { blockHash, requireCanonical: true }],
+    }).then(returnData => deserialize(output, hex.decode(returnData)));
+};
 
-async function aggregate3(viemClient: PublicClient, callData: Hex, blockHash: Hex) {
-  const returnData = await viemClient.request({
-    method: "eth_call",
-    params: [
-      { to: multicall3Of(viemClient), data: callData },
-      { blockHash, requireCanonical: true },
-    ],
-  });
-
-  return decodeFunctionResult({
-    abi:          multicall3Abi,
-    functionName: "aggregate3",
-    data:         returnData,
-  });
-}
+type BatchRunner = ReturnType<typeof batchRunner>;
 
 const maxRetries = 3;
 
@@ -168,7 +89,7 @@ export type BlockSpec<S extends "hash" | "ref" = "hash" | "ref"> =
 //  come back, which is what a reorged-out block looks like from here
 async function resolveBlock(
   viemClient: PublicClient,
-  callData:   Hex,
+  runBatch:   BatchRunner,
   block:      BlockSpec<"ref">,
 ) {
   const blockIdentifier = typeof block === "bigint" ? { blockNumber: block } : { blockTag: block };
@@ -178,7 +99,7 @@ async function resolveBlock(
 
     const blockHash = throwOnNullish(blockInfo.hash, "Block hash is null (pending block)");
 
-    const results = await aggregate3(viemClient, callData, blockHash)
+    const results = await runBatch(blockHash)
       .catch(error => { lastError = error; return undefined; });
     if (results === undefined)
       continue;
@@ -200,6 +121,7 @@ async function resolveBlock(
 
 const _query = async (
   viemClient: PublicClient,
+  aggregate3: Aggregate3,
   callS:      MaybeArray<QueryCall>,
   block:      BlockSpec,
 ) => {
@@ -207,11 +129,11 @@ const _query = async (
   const calls = multi ? callS : [callS];
   //encoded before any block is resolved: a malformed argument is the caller's error, which the
   //  reorg retry must neither repeat nor report as a failed block
-  const callData = encodeAggregate3(calls);
+  const runBatch = batchRunner(viemClient, aggregate3, calls);
 
   return (isUint8Array(block)
-    ? aggregate3(viemClient, callData, hex.encode(block, true))
-    : resolveBlock(viemClient, callData, block)
+    ? runBatch(hex.encode(block, true))
+    : resolveBlock(viemClient, runBatch, block)
   ).then(raw => {
     const [results,         blockInfo] = "results" in raw
         ? [raw.results, raw.blockInfo]
@@ -230,27 +152,28 @@ const _query = async (
 export type Query = ReturnType<typeof createQuery>;
 
 export const createQuery = (viemClient: PublicClient) => {
+  const aggregate3 = aggregate3Of(viemClient);
   //query by blockhash -> only get actual result
   function query<const A extends MaybeArray<QueryCall>>(
-    callS: A & CheckCalls<A>,
+    callS: A,
     block: BlockSpec<"hash">,
   ): Promise<QueryResult<A>>;
   //query by block ref -> get result + meta
   function query<const A extends MaybeArray<QueryCall>>(
-    callS:  A & CheckCalls<A>,
+    callS:  A,
     block?: BlockSpec<"ref">, //default = "latest"
   ): Promise<QueryResultWithMeta<A>>;
   //convenience overload to allow both
   function query<const A extends MaybeArray<QueryCall>>(
-    callS: A & CheckCalls<A>,
+    callS: A,
     block: BlockSpec,
   ): Promise<QueryResult<A> | QueryResultWithMeta<A>>;
   //impl
   function query<const A extends MaybeArray<QueryCall>>(
-    callS: A & CheckCalls<A>,
+    callS: A,
     block: BlockSpec = "latest",
   ) {
-    return _query(viemClient, callS, block);
+    return _query(viemClient, aggregate3, callS, block);
   }
 
   return query;

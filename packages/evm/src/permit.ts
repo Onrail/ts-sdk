@@ -1,28 +1,29 @@
 import type { Address } from "viem";
 import type { OptionalArg } from "@onrail-xyz/utils";
 import type { KindWithAtomic } from "@onrail-xyz/amount";
-import { type AmountOrAtomic, toAtomicIfAmount, hashItem } from "@onrail-xyz/common";
-import { type Deadline, uint256Item, deadlineItem,
-         abiSignatureItem, abiParam, addressParam, amountParam } from "./layouting.js";
-import { type ContractMethods, abiFunction, contractFromSpec } from "./client.js";
+import { type AmountOrAtomic, toAtomicIfAmount } from "@onrail-xyz/common";
+import { type Deadline, deadlineItem } from "./layouting.js";
+import { abiFunction } from "./abi.js";
+import { abiAmount, abiDeadline, abiSignature } from "./abiExtensions.js";
+import { type ContractMethods, contractFromSpec } from "./contract.js";
 import type { Eip712Domain, Eip712Data, Eip712Message } from "./eip712.js";
 import { eip712DomainType } from "./eip712.js";
 
-const owner     = addressParam("owner"  );
-const spender   = addressParam("spender");
-const deadline  = abiParam("deadline",  "uint256", deadlineItem    );
-const signature = abiParam("signature", "uint8,bytes32,bytes32", abiSignatureItem);
+const deadline  = abiDeadline;
+const signature = abiSignature;
 
-const permitSpec = <const K extends KindWithAtomic | undefined = undefined>(
+export const permitSpec = <const K extends KindWithAtomic | undefined = undefined>(
   ...kind: OptionalArg<K>
 ) => {
-  const value = amountParam("value", "uint256", ...kind);
+  const value = abiAmount("uint256", ...kind);
   return [
-    abiFunction("DOMAIN_SEPARATOR", [],      () => ({}),           hashItem   ),
-    abiFunction("nonces",           [owner], owner => ({ owner }), uint256Item),
-    abiFunction("permit", [owner, spender, value, deadline, signature],
-      (owner, spender, value, deadline, signature) =>
-        ({ owner, spender, value, deadline, signature })),
+    abiFunction("permit",           { owner:   "address",
+                                      spender: "address",
+                                      value,
+                                      deadline,
+                                      signature }                    ),
+    abiFunction("nonces",           { owner:   "address" }, "uint256"),
+    abiFunction("DOMAIN_SEPARATOR", {},                     "bytes32"),
   ] as const;
 };
 

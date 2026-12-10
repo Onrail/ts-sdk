@@ -3,8 +3,9 @@
 export * from "./layout.js";
 export { numSizeToPrimitive, numBitsToPrimitive,
          isItem, isStruct, isLayout, isNumberSize, isOmitted,
-         hasFixed, fixedOf, hasAs, asOf, hasCustom, customOf, rawIdOf,
-         findVariantByRawId, variantTagValue, findVariantByTagValue } from "./utils.js";
+         hasFixed, fixedOf, hasAs, asOf, hasCustom, customOf,
+         customTo, customFrom, surfaceFixed, variantTagValue,
+         findVariantByRawId, findVariantByTagValue, rawIdOf } from "./utils.js";
 export { type SerializeReturn, serialize } from "./serialize.js";
 export { type DeserializeReturn, deserialize } from "./deserialize.js";
 export { calcSize, calcStaticSize } from "./size.js";

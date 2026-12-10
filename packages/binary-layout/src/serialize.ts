@@ -8,12 +8,18 @@ import { calcSizeForSerialization, internalCalcSize, itemBitSize,
          packedByteSize, laneBitSize, isByteLane, isBitGroup, type PackedWord } from "./size.js";
 import type { Cursor } from "./numbers.js";
 import { checkFitsInBits, serializeNum, byteSwap } from "./numbers.js";
-import { isItem, structKeys, hasFixed, customOf, fixedOf,
+import { isItem, structKeys, hasFixed,
+         customOf, customFrom, fixedOf,
          endiannessOf, fieldDataOf, isOmitted, itemHasLayout,
          checkItemSize, checkItemLength, fixedContentLayout,
          findVariantByTagValue, rawIdOf, fieldError, numBitWidth } from "./utils.js";
 
 const queuePop = (queue: SerializationQueue): any => queue.entries[queue.position++];
+
+const popRaw = (item: Item, data: any, queue: SerializationQueue | undefined): any => {
+  const custom = customOf(item);
+  return custom === undefined ? data : queue !== undefined ? queuePop(queue) : custom.from(data);
+};
 
 const cursorWrite = (cursor: Cursor, content: RoUint8Array) => {
   cursor.bytes.set(content, cursor.offset);
@@ -80,7 +86,7 @@ export function getCachedFixedBytes(item: Item): RoUint8Array {
         break;
       }
       case "array":
-        checkItemLength(item, (fixed as RoArray<unknown>).length);
+        checkItemLength(item, (fixed as RoArray).length);
         //fallthrough - the content renders under the item's own rules minus the pinning
       case "switch":
         cached = serialize(fixedContentLayout(item), fixed);
@@ -93,13 +99,8 @@ export function getCachedFixedBytes(item: Item): RoUint8Array {
 
 // ---- bit packing ----
 
-const resolveRaw = (item: Item, data: any): any => {
-  if (hasFixed(item))
-    return fixedOf(item);
-
-  const custom = customOf(item);
-  return custom !== undefined ? custom.from(data) : data;
-};
+const resolveRaw = (item: Item, data: any): any =>
+  hasFixed(item) ? fixedOf(item) : customFrom(item, data);
 
 function packWord(item: PackedWord, raw: any, totalBits: number): bigint {
   const bitOrder = item.bitOrder ?? defaultBitOrder;
@@ -230,8 +231,6 @@ function serializeItem(
     case "bytes": {
       const size = (item as { size?: Count }).size;
       const prefix = typeof size === "object" ? size : undefined;
-      const custom = customOf(item);
-
       if (hasFixed(item)) {
         const content = getCachedFixedBytes(item);
         if (prefix !== undefined)
@@ -241,9 +240,7 @@ function serializeItem(
         break;
       }
 
-      const raw = custom !== undefined
-        ? (queue !== undefined ? queuePop(queue) : custom.from(data))
-        : data;
+      const raw = popRaw(item, data, queue);
 
       if (prefix !== undefined) {
         const payloadSize = queue !== undefined
@@ -265,16 +262,13 @@ function serializeItem(
       const { length } = item;
       if (hasFixed(item)) {
         if (typeof length === "object")
-          writePrefix(length, (fixedOf(item) as RoArray<unknown>).length, cursor);
+          writePrefix(length, (fixedOf(item) as RoArray).length, cursor);
 
         cursorWrite(cursor, getCachedFixedBytes(item));
         break;
       }
 
-      const custom = customOf(item);
-      const raw = custom !== undefined
-        ? (queue !== undefined ? queuePop(queue) : custom.from(data))
-        : data;
+      const raw = popRaw(item, data, queue);
 
       checkItemLength(item, raw.length);
       if (typeof length === "object")
@@ -291,10 +285,7 @@ function serializeItem(
         break;
       }
 
-      const custom = customOf(item);
-      const raw = custom !== undefined
-        ? (queue !== undefined ? queuePop(queue) : custom.from(data))
-        : data;
+      const raw = popRaw(item, data, queue);
 
       const tagValue = raw[item.tag];
       const variant = findVariantByTagValue(item, tagValue);
@@ -324,10 +315,7 @@ function serializeItem(
         break;
       }
 
-      const custom = customOf(item);
-      const raw = custom !== undefined
-        ? (queue !== undefined ? queuePop(queue) : custom.from(data))
-        : data;
+      const raw = popRaw(item, data, queue);
 
       cursor.offset = item.write(raw, cursor.bytes, cursor.offset);
       break;

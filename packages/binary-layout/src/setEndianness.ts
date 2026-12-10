@@ -117,17 +117,15 @@ type SetItemEndianness<I extends Item, E extends Endianness, InPacked extends bo
   I extends NumItem
   ? If<Or<InPacked, HasBits<I>>, I, SetProperty<I, "endianness", E>>
   : I extends BytesItem
-  ? Get<I, "size"> extends infer P extends Item
-    ? SetProperty<RecurseLayoutProperty<I, E, false>, "size", SetItemEndianness<P, E, false>>
-    : RecurseLayoutProperty<I, E, If<InPacked, IsBitGroup<I>, false>>
+  ? If<HasPrefix<I, "size">,
+      SetProperty<RecurseLayoutProperty<I, E, false>, "size", SetPrefix<Get<I, "size">, E>>,
+      RecurseLayoutProperty<I, E, If<InPacked, IsBitGroup<I>, false>>
+    >
   : I extends ArrayItem
-  ? Get<I, "length"> extends infer P extends Item
-    ? SetProperty<
-        RecurseLayoutProperty<I, E, InPacked>,
-        "length",
-        SetItemEndianness<P, E, false>
-      >
-    : RecurseLayoutProperty<I, E, InPacked>
+  ? If<HasPrefix<I, "length">,
+      SetProperty<RecurseLayoutProperty<I, E, InPacked>, "length", SetPrefix<Get<I, "length">, E>>,
+      RecurseLayoutProperty<I, E, InPacked>
+    >
   : I extends SwitchItem
   ? SetProperty<
       SetProperty<I, "id", SetItemEndianness<I["id"], E, false>>,
@@ -143,10 +141,21 @@ type SetItemEndianness<I extends Item, E extends Endianness, InPacked extends bo
   ? I
   : never;
 
+//a prefix or a layout that may be undefined is flipped where it is there: SetPrefix and
+//  SetMaybeLayout distribute and pass everything else through
+type HasPrefix<I, K extends "size" | "length"> =
+  [Extract<Get<I, K>, Item>] extends [never] ? false : true;
+
+type SetPrefix<C, E extends Endianness> =
+  C extends Item ? SetItemEndianness<C, E, false> : C;
+
+type SetMaybeLayout<L, E extends Endianness, InPacked extends boolean> =
+  L extends Layout ? SetEndianness<L, E, InPacked> : L;
+
 type RecurseLayoutProperty<I, E extends Endianness, InPacked extends boolean> =
-  Get<I, "layout"> extends infer L extends Layout
-  ? SetProperty<I, "layout", SetEndianness<L, E, InPacked>>
-  : I;
+  [Get<I, "layout">] extends [undefined]
+  ? I
+  : SetProperty<I, "layout", SetMaybeLayout<Get<I, "layout">, E, InPacked>>;
 
 type VariantBodySetEndianness<B, E extends Endianness> =
   B extends SwitchItem

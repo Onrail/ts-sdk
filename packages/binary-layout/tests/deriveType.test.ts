@@ -5,9 +5,10 @@ import { describe, it } from "node:test";
 import { strict as assert } from "node:assert";
 import type { RoUint8Array, RoArray, RoPair, Brand } from "@onrail-xyz/utils";
 import type { Layout, Item, Struct, DeriveType,
-              Conversion, CodecItem, SizedNumItem, NumSizeToPrimitive } from "../src/index.js";
-import { serialize, deserialize, brandConversion } from "../src/index.js";
-import { pinEq } from "./typeAssert.js";
+              Conversion, CodecItem, SizedNumItem,
+              NumSizeToPrimitive, WithCustom, Pinned, ConversionSource } from "../src/index.js";
+import { serialize, deserialize, brandConversion, spreadLayout } from "../src/index.js";
+import { pinEq, typeOnly } from "./typeAssert.js";
 
 describe("DeriveType fixtures", () => {
   it("compiles", () => { assert.ok(true); });
@@ -101,6 +102,14 @@ pinEq<
   DeriveType<{ binary: "bytes", size: typeof u16, layout: typeof entry }>,
   { readonly key: number, readonly value: number }
 >(true);
+
+//regression: a layout that may be undefined derived raw bytes alone, while such an item holds
+//  the layout's value whenever the layout is there
+pinEq<
+  DeriveType<{ binary: "bytes", size: typeof u16, layout: typeof entry | undefined }>,
+  DeriveType<typeof entry> | RoUint8Array
+>(true);
+pinEq<DeriveType<{ binary: "bytes", layout: undefined }>, RoUint8Array>(true);
 
 // ---- arrays ----
 
@@ -201,6 +210,16 @@ const convertedBody = {
   variants: [{ id: 1, as: "cancel", layout: { ...sideSwitch, custom: boolConversion } }],
 } as const;
 pinEq<DeriveType<typeof convertedBody> extends { "!error": string } ? true : false, true>(true);
+//regression: so is one that may be converted, which derived `never`
+const maybeConvertedBody = {
+  ...subcommand,
+  variants: [{
+    id: 1,
+    as: "cancel",
+    layout: { ...sideSwitch, custom: boolConversion as typeof boolConversion | undefined },
+  }],
+} as const;
+pinEq<DeriveType<typeof maybeConvertedBody> extends { "!error": string } ? true : false, true>(true);
 
 //generic factories may parameterize a variant-position switch body (the trancheSwitch shape)
 const trancheSwitch = <const J extends Struct, const S extends Struct>(junior: J, senior: S) => ({
@@ -247,6 +266,57 @@ pinEq<
 
 declare const compactU16: CodecItem<number>;
 pinEq<DeriveType<typeof compactU16>, number>(true);
+
+// ---- properties that may be undefined ----
+
+//regression: a required `custom`, `fixed` or `as` typed `X | undefined` was read as present,
+//  where the item is the one or the other at run time. Each derives the union of the two readings
+type Stringified = Conversion<number, string>;
+type MaybeConverted = { binary: "uint", size: 1, custom: Stringified | undefined };
+type MaybePinned    = { binary: "uint", size: 1, fixed: 5 | undefined };
+pinEq<DeriveType<MaybeConverted>, string | number>(true);
+pinEq<DeriveType<MaybePinned>, number | undefined>(true);
+pinEq<DeriveType<{ binary: "uint", size: 1, fixed: 5 | undefined, custom: Stringified }>, string>(true);
+pinEq<DeriveType<{ binary: "uint", size: 1, fixed: 5, as: "five" | undefined }>,
+      "five" | undefined>(true);
+pinEq<DeriveType<{ binary: "uint", size: 1, fixed: 5, as: "five" | undefined, custom: Stringified }>,
+      "five" | string>(true);
+//a field that may be omitted keeps its key
+pinEq<DeriveType<{ a: typeof u8, pad: MaybePinned }>,
+      { readonly a: number, readonly pad: number | undefined }>(true);
+pinEq<
+  DeriveType<{
+    binary: "switch", id: typeof u8, tag: "kind",
+    variants: readonly [{ id: 1, as: "one" | undefined, layout: {} }],
+  }>,
+  { readonly kind: "one" | 1 }
+>(true);
+
+//withCustom composes onto the conversion or stands alone, and pin's constant is in the
+//  conversion's raw domain or the item's own
+pinEq<ConversionSource<MaybeConverted>, string | number>(true);
+pinEq<ConversionSource<MaybePinned>, number>(true);
+type Shouted = WithCustom<MaybeConverted, boolean>;
+pinEq<DeriveType<Shouted>, boolean>(true);
+pinEq<Parameters<Shouted["custom"]["to"]>[0], number>(true);
+pinEq<ReturnType<Shouted["custom"]["from"]>, number>(true);
+pinEq<Pinned<MaybeConverted, "7">["fixed"], number>(true);
+pinEq<Pinned<MaybeConverted, "7">["as"], "7">(true);
+typeOnly(() => {
+  const nested = { n: u8, rest: { binary: "bytes", layout: { m: u8 } } } as const;
+  const maybe  = {
+    n: u8,
+    rest: {
+      binary: "bytes",
+      layout: { m: u8 },
+      custom: undefined as Conversion<{ readonly m: number }, string> | undefined,
+    },
+  } as const;
+  spreadLayout(nested, "rest");
+  //a conversion would replace the nesting, so a field that may have one is not spreadable
+  //@ts-expect-error
+  spreadLayout(maybe, "rest");
+});
 
 // ---- two-level generic wrapping ----
 //a consumer factory generic over a brand parameter, wrapping a generic package-level

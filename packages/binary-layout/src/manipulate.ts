@@ -1,10 +1,11 @@
 import type { NeTuple, Spread as ObjSpread, RoArray,
-              RoTuple, RoNeTuple, HeadTail, Function,
-              Merge, Get, If, IsNever, IsAny, Not, And, TrueKeys } from "@onrail-xyz/utils";
-import { spread as objSpread, nest as objNest, assertDistinct } from "@onrail-xyz/utils";
-import type { Layout, Item, Struct, Conversion,
+              RoTuple, RoNeTuple, HeadTail, Function, Merge, Get, If,
+              IsNever, IsAny, IsUnion, Not, And, Or, AllExtend, TrueKeys } from "@onrail-xyz/utils";
+import { spread as objSpread, nest as objNest, omit, assertDistinct } from "@onrail-xyz/utils";
+import type { Layout, Item, Struct, Conversion, Surfacing,
               DeriveType, HasFixed, HasAs, HasCustom, IsOmitted } from "./layout.js";
-import { isItem, isOmitted, hasFixed, hasAs, asOf, customOf, structKeys } from "./utils.js";
+import { isItem, isOmitted, hasFixed, hasAs,
+         asOf, customOf, customFrom, structKeys } from "./utils.js";
 
 // ---- conversion composition ----
 
@@ -54,6 +55,24 @@ export const pipedConversion = <const CT extends RoNeTuple<Conversion>>(
   } as PipedConversion<CT>;
 };
 
+// ---- readings ----
+
+//An item with a property that may be undefined is one of two items at run time, the one with
+//  the property and the one without. What is built from such an item is built from each, as
+//  it is from each member of a union of items
+type Reading<I, K extends keyof Surfacing> =
+  I extends unknown
+  ? Get<I, K> extends infer V
+    ? [V] extends [undefined]
+      ? I
+      : undefined extends V
+      ? Omit<I, K> | (Omit<I, K> & { readonly [P in K]: Exclude<V, undefined> })
+      : I
+    : never
+  : never;
+
+type Readings<I extends Item> = Reading<Reading<Reading<I, "fixed">, "as">, "custom">;
+
 // ---- withCustom ----
 
 //what a layout hands a conversion attached to it: its surfaced value - or, for a pinned item
@@ -61,24 +80,30 @@ export const pipedConversion = <const CT extends RoNeTuple<Conversion>>(
 type RawType<I extends Item> =
   Omit<I, "fixed" | "as"> extends infer R extends Layout ? DeriveType<R> : never;
 
-export type ConversionSource<L extends Layout> =
-  L extends infer I extends Item
-  ? If<IsOmitted<I>, RawType<I>, DeriveType<I>>
-  : DeriveType<L>;
+type ItemSource<I> =
+  I extends Item ? If<IsOmitted<I>, RawType<I>, DeriveType<I>> : never;
 
-export type WithCustom<L extends Layout, T> =
-  L extends infer I extends Item
+export type ConversionSource<L extends Layout> =
+  L extends infer I extends Item ? ItemSource<Readings<I>> : DeriveType<L>;
+
+type ItemWithCustom<I, T> =
+  I extends Item
   ? Readonly<Merge<
       If<And<HasFixed<I>, HasAs<I>>,
         { as: T },
         { custom:
             Get<I, "custom"> extends infer C extends Conversion
             ? PipedConversion<[C, Conversion<DeriveType<I>, T>]>
-            : Conversion<ConversionSource<I>, T>
+            : Conversion<ItemSource<I>, T>
         }
       >,
       I
     >>
+  : never;
+
+export type WithCustom<L extends Layout, T> =
+  L extends infer I extends Item
+  ? ItemWithCustom<Readings<I>, T>
   : Readonly<{ binary: "bytes", layout: L, custom: Conversion<DeriveType<L>, T> }>;
 
 const composeCustom = (existing: Conversion | undefined, custom: Conversion): Conversion =>
@@ -106,9 +131,12 @@ export const withCustom = <const L extends Layout, T>(
 type RawDomain<I extends Item> =
   Get<I, "custom"> extends infer C extends Conversion ? ReturnType<C["from"]> : RawType<I>;
 
+type ItemPinned<I, V> =
+  I extends Item ? Readonly<Merge<{ fixed: RawDomain<I>, as: V }, Omit<I, "custom">>> : never;
+
 export type Pinned<L extends Layout, V> =
   L extends infer I extends Item
-  ? Readonly<Merge<{ fixed: RawDomain<I>, as: V }, Omit<I, "custom">>>
+  ? ItemPinned<Readings<I>, V>
   : Readonly<{ binary: "bytes", layout: L, fixed: V, as: V }>;
 
 //pins a layout by its *surfaced* value - the dual of spelling `fixed` in the raw domain. The
@@ -121,10 +149,9 @@ export const pin = <const L extends Layout, const V extends DeriveType<L>>(
   if (!isItem(layout))
     return { binary: "bytes", layout, fixed: value, as: value } as Pinned<L, V>;
 
-  const { custom, ...rest } = layout as Item & { custom?: Conversion };
   return {
-    ...rest,
-    fixed: custom !== undefined ? custom.from(value) : value,
+    ...omit(layout as Item, "custom"),
+    fixed: customFrom(layout, value),
     as:    value,
   } as Pinned<L, V>;
 };
@@ -135,7 +162,7 @@ export const pin = <const L extends Layout, const V extends DeriveType<L>>(
 type SpreadableFieldStruct<F> =
   F extends Item
   ? F extends { binary: "bytes" | "packed", layout: infer S extends Struct }
-    ? If<HasCustom<F>, never, S> //a conversion replaces the raw nesting
+    ? If<AllExtend<HasCustom<F>, false>, S, never> //a conversion replaces the raw nesting
     : never
   : F extends Struct
   ? F
@@ -197,7 +224,7 @@ type NonOmittedKeys<S extends Struct> =
 
 type UnwrapDerived<S extends Struct> =
   NonOmittedKeys<S> extends infer N extends string
-  ? If<IsNever<N>,
+  ? If<Or<[IsNever<N>, IsUnion<N>]>,
       never,
       DeriveType<S> extends infer O extends object
       ? N extends keyof O

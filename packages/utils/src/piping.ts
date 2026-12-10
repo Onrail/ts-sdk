@@ -47,7 +47,7 @@ export const tryOr =
   <const F>(fallback: F) =>
     <const T, U>(fn: Function<[T], U>): Function<[T], U | F> =>
       (val: T) => {
-        try { return fn(val); }
+        try   { return fn(val);  }
         catch { return fallback; }
       };
 

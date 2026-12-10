@@ -1,7 +1,8 @@
 import { before, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { type Address, domainSeparator, encodeAbiParameters } from "viem";
-import { type RoUint8Array, hex, bignum, utf8 } from "@onrail-xyz/utils";
+import { type Address, domainSeparator, encodeAbiParameters, hashTypedData } from "viem";
+import type { RoUint8Array, StrRecord } from "@onrail-xyz/utils";
+import { hex, bignum, utf8 } from "@onrail-xyz/utils";
 import { type DeriveType, serialize, deserialize } from "@onrail-xyz/binary-layout";
 import { keccak256 } from "../src/hashing.js";
 import { wordSize } from "../src/layouting.js";
@@ -10,6 +11,7 @@ import { toViemTypedData, eip712DomainType,
          eip712EncodeDataLayout, guessEip712Domain } from "../src/eip712.js";
 import { composePermitMsg, permit } from "../src/permit.js";
 import { probeNetwork, query, liveTimeout, token } from "./live.js";
+import { pinEq, typeOnly } from "./typeAssert.js";
 
 const alice = "0x1111111111111111111111111111111111111111" as Address;
 const bob   = "0x2222222222222222222222222222222222222222" as Address;
@@ -56,6 +58,32 @@ describe("toViemTypedData", () => {
     const domain = { name: "Test", chainId: 1n } as const;
     assert.deepEqual(toViemTypedData({ ...data, domain }).domain, domain);
   });
+
+  it("withholds a domain list filtered at run time from the type, not from the value", () => {
+    const viemData = toViemTypedData(data);
+    pinEq<"EIP712Domain" extends keyof typeof viemData.types ? true : false, false>(true);
+    assert.deepEqual(
+      (viemData.types as StrRecord)["EIP712Domain"],
+      [{ name: "name", type: "string" }, { name: "salt", type: "bytes32" }],
+    );
+    typeOnly(() => hashTypedData(viemData));
+    //@ts-expect-error the message is still checked field by field
+    typeOnly(() => hashTypedData({ ...viemData, message: { ...viemData.message, amount: "5" } }));
+  });
+
+  it("passes a tuple-typed domain list on, for viem to check the domain against", () => {
+    const exact = {
+      ...data,
+      types:  { ...data.types, EIP712Domain: [{ name: "name", type: "string" }] },
+      domain: { name: "Test" },
+    } as const;
+    const viemData = toViemTypedData(exact);
+    pinEq<typeof viemData.types.EIP712Domain,
+          readonly [{ readonly name: "name"; readonly type: "string" }]>(true);
+    typeOnly(() => hashTypedData(viemData));
+    //@ts-expect-error the list names a field this domain lacks
+    typeOnly(() => hashTypedData({ ...viemData, domain: {} }));
+  });
 });
 
 describe("Eip712Message", () => {
@@ -67,20 +95,16 @@ describe("Eip712Message", () => {
       { name: "b", type: "bool"    },
       { name: "s", type: "string"  },
     ] as const;
-    type Mutual<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false;
-    const pin: Mutual<
+    pinEq<
       Eip712Message<typeof fields>,
       Readonly<{ a: Address; n: bigint; h: RoUint8Array; b: boolean; s: string }>
-    > = true;
-    assert.ok(pin);
+    >(true);
   });
 
   it("is the message of some field list when the list is unknown", () => {
     const fields = [{ name: "a", type: "address" }, { name: "n", type: "uint256" }] as const;
     const widened: Eip712Message = { a: alice, n: 1n } satisfies Eip712Message<typeof fields>;
-    type Mutual<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false;
-    const pin: Mutual<Eip712Message[string], Address | boolean | bigint | RoUint8Array | string> = true;
-    assert.ok(pin);
+    pinEq<Eip712Message[string], Address | boolean | bigint | RoUint8Array | string>(true);
     assert.equal(widened["a"], alice);
   });
 });
@@ -116,9 +140,7 @@ describe("eip712EncodeDataLayout", () => {
   });
 
   it("derives the field list's message type", () => {
-    type Mutual<A, B> = [A] extends [B] ? [B] extends [A] ? true : false : false;
-    const pin: Mutual<DeriveType<typeof layout>, Eip712Message<typeof fields>> = true;
-    assert.ok(pin);
+    pinEq<DeriveType<typeof layout>, Eip712Message<typeof fields>>(true);
   });
 
   it("has no word for dynamic, array or struct types, nor for bytes beyond a word", () => {

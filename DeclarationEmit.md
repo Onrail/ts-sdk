@@ -4,8 +4,9 @@ Enforcement: [scripts/check-dist-types.mjs](./scripts/check-dist-types.mjs), whi
 
 Worked examples:
 
-* [packages/evm/src/layouting.ts](./packages/evm/src/layouting.ts): `SigSwitcher`, `PaddedItem`, `AbiParam`, and `AddressItem`;
-* [packages/evm/src/parsing.ts](./packages/evm/src/parsing.ts): `ParsedError` and `ParsedEvent`;
+* [packages/evm/src/layouting.ts](./packages/evm/src/layouting.ts): `PaddedWordLayout`, `PaddedFields` and `AddressItem`;
+* [packages/evm/src/abi.ts](./packages/evm/src/abi.ts): `SigSwitcher`, `ParsedError`, `ParsedEvent` and `AbiType`;
+* [packages/evm/src/erc20.ts](./packages/evm/src/erc20.ts): `erc20`;
 * [packages/svm/src/layouting.ts](./packages/svm/src/layouting.ts): `LamportsItem`, `COptionItem`, and `DiscriminatedItem`;
 * [packages/svm/src/client.ts](./packages/svm/src/client.ts): `GetTokenAccount` and `BoundClient`;
 * [packages/binary-layout/src/layout.ts](./packages/binary-layout/src/layout.ts): `Conversion`;
@@ -29,7 +30,7 @@ Nothing in this repository had complained:
 
 The published declarations showed the damage.
 
-Two partial applications of EVM's `sigSwitchItem`, left to inference, had emitted 516 KB of declarations. The inferred return of `paddedItem` emitted another 252 KB.
+Two partial applications of EVM's `sigSwitchItem`, then a wrapper over binary-layout's `switchItem` and left to inference, had emitted 516 KB of declarations. The inferred return of `paddedItem` emitted another 252 KB.
 
 Those files were not merely verbose descriptions of otherwise cheap types. They had replaced reusable named computations with repeated anonymous copies of those computations.
 
@@ -203,78 +204,71 @@ The next sections build the model in order: Steps 1 to 3 are the first level and
 
 The simplest fix for a bloated declaration is an explicit return annotation.
 
-`sigSwitchItem` is a curried factory whose inner return depends on a mapped tuple of signature variants. Left to inference, its type expands the complete `switchItem` machinery:
+EVM's `paddedWordLayout` puts an item on a 32-byte word. It pairs an unsigned item with its padding in a struct and hands the struct to binary-layout's `unwrapSingleton`, whose return is computed from that struct through mapped and conditional types (Step 3 shows them). Exported with its return left to inference, the function that does this is declared as that machinery, evaluated as far as the open `I` allows:
 
 ```typescript
-export const sigSwitchItem = <IS extends number, T extends string>(
-  idSize: IS,
-  tag: T,
-) => <const V extends SigVariants>(variants: V) =>
-  switchItem(/* ... */);
+export const paddedItem = <const I extends Item>(item: I) =>
+  unwrapSingleton({ _padding: wordPadding(item), item });
 ```
 
-The reusable public contract is named instead:
+The declaration of this one function is 140 KB, with a widest line of 49,937 characters. The 252 KB of the opening section was the same return as the code stood when the problem was found.
+
+The public contract is named instead:
 
 ```typescript
-export type SigSwitcher<IS extends number, T extends string> =
-  <const V extends SigVariants>(variants: V) =>
-    ReturnType<
-      typeof switchItem<
-        T,
-        ReturnType<typeof uintItem<IS, {}>>,
-        SigRowsBound<IS, V>,
-        {}
-      >
-    >;
+export type PaddedWordLayout<T extends Struct | Item> =
+  T extends Item
+  ? PaddedItem<T>
+  : T extends Struct
+  ? ReturnType<typeof paddedStruct<T>>
+  : never;
 
-export const sigSwitchItem = <IS extends number, T extends string>(
-  idSize: IS,
-  tag: T,
-): SigSwitcher<IS, T> => <const V extends SigVariants>(variants: V) =>
-  switchItem(/* ... */);
+export const paddedWordLayout =
+  <const T extends Struct | Item>(layoutOrItem: T): PaddedWordLayout<T> =>
+    /* ... */;
 ```
 
 The emitted declaration is now bounded by the annotation:
 
 ```typescript
-export declare const sigSwitchItem:
-  <IS extends number, T extends string>(
-    idSize: IS,
-    tag: T,
-  ) => SigSwitcher<IS, T>;
+export declare const paddedWordLayout:
+  <const T extends Struct | Item>(layoutOrItem: T) => PaddedWordLayout<T>;
 ```
 
-Partial applications inherit the name:
+The body casts to the annotation: it is a conditional over `T`, which the value of no single branch satisfies while `T` is open. Step 3 is about a body that has to produce its annotated type without a cast.
+
+What is built from the function is named where it is returned, in terms of the same contract:
 
 ```typescript
+export type PaddedFields<S extends Struct> =
+  { readonly [K in keyof S]: PaddedWordLayout<S[K]> };
+
+export const paddedFields = <const S extends Struct>(layout: S): PaddedFields<S> =>
+  /* ... */;
+```
+
+A curried factory names the function it returns, and its partial applications inherit the name:
+
+```typescript
+export type SigSwitcher<T extends string> =
+  <const V extends SigVariants>(variants: V) => SigSwitchItem<T, V>;
+
+export const sigSwitchItem = <T extends string>(idSize: number, tag: T): SigSwitcher<T> =>
+  /* ... */;
+
 const errorSwitchItem = sigSwitchItem(selectorLength, "error");
-const eventSwitchItem = sigSwitchItem(wordSize, "event");
 ```
 
-and emit as:
+The type of `errorSwitchItem` is `SigSwitcher<"error">`, and that is how a declaration prints it.
+
+The parser's result is likewise named at the point where it is returned:
 
 ```typescript
-declare const errorSwitchItem:
-  import("./layouting.js").SigSwitcher<4, "error">;
-declare const eventSwitchItem:
-  import("./layouting.js").SigSwitcher<32, "event">;
-```
-
-rather than as two copies of the complete inferred switch type.
-
-The parser results are likewise named at the point where they are returned:
-
-```typescript
-export type ParsedError<V extends SigVariants> =
-  DeriveType<ReturnType<typeof errorSwitchItem<V>>>;
+export type ParsedError<V extends SigVariants> = SigSwitchValue<"error", V>;
 
 export const buildParseError = <const V extends SigVariants>(errorDefs: V) => {
   const item = errorSwitchItem(errorDefs);
-
-  return (revertData: RoUint8Array): ParsedError<V> => {
-    // ...
-    return deserialize(item, revertData);
-  };
+  return (revertData: RoUint8Array): ParsedError<V> => deserialize(item, revertData);
 };
 ```
 
@@ -328,19 +322,23 @@ type C = ReturnType<typeof g>;
 
 Nothing infers `any` here. `ReturnType<T>` is `T extends (...args: any) => infer R ? R : any`, and for `g` the `extends` test fails, so `C` is that fallback branch. The observed behavior is consistent with the inferred `R` being read at the constraint (`"wide"`) while the check instantiates the default (`"narrow"`), which is not assignable to it; the declaration without a default matches. `ReturnType<typeof g<42>>` is `"narrow"` as intended.
 
-That is why `SigSwitcher` writes:
+That is why EVM's `erc20` annotates its return with the spec at its own kind:
 
 ```typescript
-ReturnType<typeof uintItem<IS, {}>>
+export const erc20 = <const K extends KindWithAtomic | undefined = undefined>(
+  contract: Address,
+  ...kind:  OptionalArg<K>
+): ContractMethods<ReturnType<typeof erc20Spec<K>>> =>
+  contractFromSpec(contract, erc20Spec(...kind));
 ```
 
-with the second `{}` argument explicit.
-
-The intended type is an instantiation of `uintItem`, not the constraint-level return obtained from bare:
+`erc20Spec` defaults its kind to `undefined`, but the bare form is not the spec without a kind:
 
 ```typescript
-ReturnType<typeof uintItem>
+ReturnType<typeof erc20Spec>
 ```
+
+It is the spec at the constraint, `KindWithAtomic | undefined`, in which every amount is the union of a plain integer and an `Amount` of any kind.
 
 The general rule is:
 
@@ -912,7 +910,7 @@ Two variants of the generic body need a different spelling:
 * `Readonly<Alias<...>>`, where the argument is itself named, becomes a mapped type written out over that argument. Either bind the argument once, `Merge<...> extends infer M ? { readonly [K in keyof M]: M[K] } : never` (`SetProperty`), or give it an alias of its own and mention it twice, `{ readonly [K in keyof CustomizableBytesMerged<B, P>]: CustomizableBytesMerged<B, P>[K] }` (`CustomizableBytesReturn`). The bound form is shorter but is a conditional, deferred at open parameters; the twice-mentioned form is required where an implementation casts to the alias, since a deferred conditional cannot be compared at the cast site.
 * `Readonly<Tuple>` becomes a `readonly` tuple type directly: `RoNeTuple<T>` is `readonly [T, ...T[]]`, `RoTupleOfLength<T, L>` rebuilds its tuple under `readonly [...R]`.
 
-The failure has a sharper form when the alias carries a symbol-keyed phantom member. Expanded, the key must be spelled, and a consumer's declaration cannot spell a symbol it cannot import: `TS4023 ... cannot be named`, in the consumer's build, fixable only upstream. `AbiParam` in EVM's layouting hit this while carrying its value type as a brand, and is the reason the phantom there is a string-keyed optional member instead.
+The failure has a sharper form when the alias carries a symbol-keyed phantom member. Expanded, the key must be spelled, and a consumer's declaration cannot spell a symbol it cannot import: `TS4023 ... cannot be named`, in the consumer's build, fixable only upstream. EVM's `AbiType` carries its value type in a phantom member, and this failure is the reason that member is a string-keyed optional one, `__V`, instead of a symbol-keyed brand.
 
 ### Alias or interface
 

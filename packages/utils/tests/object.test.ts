@@ -1,8 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { Merge, FromEntries } from "../src/object.js";
-import { pick, omit, omitUndefined, replace, mapValues, merge,
-         spread, nest, deepOmit, deepReplace, anyKey, fromEntries } from "../src/object.js";
+import { pick, omit, omitUndefined, replace,
+         mapValues, merge, spread, nest, deepOmit,
+         deepReplace, anyKey, fromEntries, getOpt, getOptOr } from "../src/object.js";
 import { pinEq, typeOnly } from "./typeAssert.js";
 import { zip } from "../src/array.js";
 
@@ -307,7 +308,7 @@ describe("fromEntries", () => {
     const partial = fromEntries(keys.map(k => [k, 1] as const));
     pinEq<typeof partial, { a?: 1; b?: 1 }>(true);
     assert.deepEqual(partial, { a: 1 });
-    const widened = fromEntries([] as (readonly [string, number])[]);
+    const widened = fromEntries([] as [string, number][]);
     pinEq<typeof widened, Record<string, number>>(true);
   });
 
@@ -361,7 +362,9 @@ describe("fromEntries", () => {
 
 // ---- Get ----
 
-import type { Get, GetOpt, TrueKeys } from "../src/object.js";
+import type { Get, GetOpt, GetOptOr, TrueKeys } from "../src/object.js";
+import type { Opts } from "../src/typing.js";
+import type { OptionalArg } from "../src/optionalArg.js";
 
 pinEq<Get<{ readonly a: 1 }, "a">, 1>(true);
 pinEq<Get<{ a: 1 }, "b">, undefined>(true);
@@ -381,6 +384,57 @@ pinEq<GetOpt<{ a?: 1 }, "a">, 1 | undefined>(true);
 pinEq<GetOpt<{ a: 1 } | { b: 2 }, "a">, 1 | undefined>(true);
 pinEq<GetOpt<{ a: 1 } | { b: 2 }, "a", never>, 1>(true);
 
+// ---- GetOptOr ----
+
+pinEq<GetOptOr<{ a: 1 }, "a", 2>, 1>(true);
+pinEq<GetOptOr<{}, "a", 2>, 2>(true);
+//where GetOpt's Absent diverges: the fallback also stands in for a key that is there but undefined
+pinEq<GetOptOr<{ a?: 1 }, "a", 2>, 1 | 2>(true);
+pinEq<GetOptOr<{ a: undefined }, "a", 2>, 2>(true);
+pinEq<GetOpt<{ a: undefined }, "a", 2>, undefined>(true);
+pinEq<GetOptOr<{ a: 1 } | { b: 2 }, "a", 3>, 1 | 3>(true);
+
+// ---- getOpt / getOptOr ----
+
+type SizeOpts = Opts<{ size: number, tag: string | null }>;
+const readOpts = <const O extends SizeOpts = {}>(...[opts]: OptionalArg<O>) =>
+  [getOpt(opts, "size"), getOptOr(opts, "tag", "none")] as const;
+
+describe("getOpt / getOptOr", () => {
+  it("read an option as the caller passed it, inside a function generic over its options", () => {
+    const omitted = readOpts();
+    pinEq<typeof omitted, readonly [undefined, "none"]>(true);
+    assert.deepEqual(omitted, [undefined, "none"]);
+
+    const given = readOpts({ size: 4, tag: "x" });
+    pinEq<typeof given, readonly [4, "x"]>(true);
+    assert.deepEqual(given, [4, "x"]);
+  });
+
+  it("put the fallback in place of undefined, and of nothing else", () => {
+    const explicit = readOpts({ tag: undefined });
+    pinEq<typeof explicit, readonly [undefined, "none"]>(true);
+    assert.deepEqual(explicit, [undefined, "none"]);
+
+    const maybe = readOpts({} as { tag?: "x" });
+    pinEq<typeof maybe, readonly [undefined, "x" | "none"]>(true);
+    assert.deepEqual(maybe, [undefined, "none"]);
+
+    const nulled = readOpts({ tag: null });
+    pinEq<typeof nulled, readonly [undefined, null]>(true);
+    assert.deepEqual(nulled, [undefined, null]);
+  });
+
+  it("reject a key the options do not declare", () => {
+    typeOnly(() => {
+      const misspelt = <const O extends SizeOpts = {}>(...[opts]: OptionalArg<O>) =>
+        // @ts-expect-error - "sise" is no key of the options
+        getOpt(opts, "sise");
+      return misspelt;
+    });
+  });
+});
+
 // ---- TrueKeys ----
 
 pinEq<TrueKeys<{ a: true, b: false, c: true }>, "a" | "c">(true);
@@ -392,7 +446,6 @@ pinEq<TrueKeys<{ a: boolean, b: false }>, "a">(true);
 // ---- OmitUndefined ----
 
 import type { OmitUndefined } from "../src/object.js";
-import type { Opts } from "../src/typing.js";
 
 pinEq<OmitUndefined<{ a: 1 }>, { a: 1 }>(true);
 pinEq<OmitUndefined<{ a: 1 | undefined }>, { a?: 1 }>(true);

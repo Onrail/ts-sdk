@@ -80,6 +80,7 @@ Each kind comes as its value (`Usd`), its interface (`UsdKind`), and an amount f
   - `default` – what you'd normally write ($/¢ for USD, tickers otherwise)
   - `uniform` – ticker-style throughout (USD/cent, BTC/satoshi, ETH/Gwei/wei)
   - `fancy` – unicode symbols where they exist (₿/sat, Ξ, USD₮)
+- **Metering**: `Gas` (EVM) and `ComputeUnit` (Solana, written `CU`), each with a single unit. A fee's price is a rate of the native token over one of them, `Rate.from(eth(30, "Gwei"), gas(1))`, and `gas(21_000).mul(price)` is the fee.
 - **Percentage** – `x` (scalar, the base unit), `%`, and `bp` (basis points): `1 x` = `100 %` = `10_000 bp`. Its human unit is `%`, so `percentage(5)` is 5 %.
 - **Duration** – nanoseconds through `julianYear` (365.25 days), with `long` (second, minute, …) and `short` (s, min, …) formatting systems. It has no human unit, so always pass a symbol: `duration(5, "min")`
 - **Tenor** – day-count time under the 30/360 convention: `day`, `week` (7 days), `month` (30), `year` (360), with `long`/`short` systems like Duration's – the short codes are uppercase (`D`, `W`, `M`, `Y`) so they never read as Duration's lowercase units. Human unit is `year`, atomic is `day`. (Strictly, a tenor is just time to maturity; tying the name to 30/360 is a mild conflation, adopted for want of a better term.)

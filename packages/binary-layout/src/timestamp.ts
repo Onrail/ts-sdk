@@ -1,5 +1,5 @@
-import type { RoPair, Opts, OptionalArg, OmitUndefined, GetOpt } from "@onrail-xyz/utils";
-import { msPerSecond, dateRangeMs, omitUndefined } from "@onrail-xyz/utils";
+import type { RoPair, Opts, OptionalArg, OmitUndefined, GetOpt, GetOptOr } from "@onrail-xyz/utils";
+import { msPerSecond, dateRangeMs, omitUndefined, getOptOr } from "@onrail-xyz/utils";
 import type { Conversion, Endianness, NumSizeToPrimitive } from "./layout.js";
 import { numberMaxSize, bitsPerByte } from "./layout.js";
 import { numSizeToPrimitive } from "./utils.js";
@@ -29,9 +29,7 @@ export type TimestampOpts = TimestampBaseOpts & Opts<{ endianness: Endianness }>
 
 //the record is const, so a string sentinel stays the literal it names (`Date | "never"`, where a
 //  widened `Date | string` would admit every string as a timestamp)
-type SizeOf<O> =
-  | Exclude<GetOpt<O, "size">, undefined>
-  | (undefined extends GetOpt<O, "size"> ? typeof defaultSize : never);
+type SizeOf<O> = GetOptOr<O, "size", typeof defaultSize>;
 type SentinelOf<O> = GetOpt<O, "saturateAs", never>;
 
 type Timestamp<M> = Date | M;
@@ -46,7 +44,7 @@ export const timestampConversion = <const O extends TimestampConversionOpts = {}
   type Value = Timestamp<SentinelOf<O>>;
 
   const unit        = opts?.unit ?? "s";
-  const size        = (opts?.size ?? defaultSize) as SizeOf<O>;
+  const size        = getOptOr(opts, "size", defaultSize);
   //a sentinel declared as undefined has to stay distinguishable from no sentinel at all
   const hasSentinel = opts !== undefined && "saturateAs" in opts;
   const sentinel    = opts?.saturateAs as Value;
@@ -147,7 +145,7 @@ export const timestampItem = <const O extends TimestampOpts = {}>(
   const { endianness, ...convOpts } = opts ?? {};
   return {
     binary: "uint",
-    size:   opts?.size ?? defaultSize,
+    size:   getOptOr(opts, "size", defaultSize),
     custom: timestampConversion(convOpts),
     ...omitUndefined({ endianness }),
   } as any;

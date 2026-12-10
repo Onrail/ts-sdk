@@ -1,6 +1,6 @@
 import type { RoUint8Array, RoArray, RoPair, Opts,
-              Merge, Get, Brand, Unbrand, OptionalArg } from "@onrail-xyz/utils";
-import { assertDistinct, capitalize, identity,
+              Merge, Get, GetOpt, Brand, Unbrand, OptionalArg } from "@onrail-xyz/utils";
+import { assertDistinct, capitalize,
          isUint8Array, merge, raise, tryOr, valueEquals } from "@onrail-xyz/utils";
 import type { BytesItem, Layout, LayoutObject,
               Struct, Endianness, BitOrder, Conversion,
@@ -8,8 +8,9 @@ import type { BytesItem, Layout, LayoutObject,
               NumberSize, Count, IdItem, NumItem, Surfacing,
               SwitchItem, SwitchVariant, VariantId, VariantBody,
               CodecItem, DeriveType, BinaryLiteral, IntegerLiteral } from "./layout.js";
-import { isItem, isLayout, isNumType, hasFixed, hasCustom, isRangeId,
-         checkItemSize, variantTagMatches, numBitWidth, numBitsToPrimitive } from "./utils.js";
+import { isItem, isLayout, isNumType, hasFixed, hasCustom,
+         customTo, customFrom, isRangeId, checkItemSize,
+         variantTagMatches, numBitWidth, numBitsToPrimitive } from "./utils.js";
 import { checkInDomain, domainBounds } from "./numbers.js";
 import { serialize } from "./serialize.js";
 
@@ -26,9 +27,12 @@ type WidthOpts<O, K extends Width> =
   O extends number | { binary: BinaryLiteral } ? { readonly [P in K]: O } : O;
 //a defaulted width sits in opts like every other optional member: widthOf applies the unit
 //  width - the default of every kind that defaults its width at all - and WidthOf reads the
-//  literal back out of the normalized slot or falls back to it
+//  literal back out of the normalized slot or falls back to it. It distributes, so a width that
+//  may be undefined is that width or the unit
 type WidthOf<O, K extends Width> =
-  Get<WidthOpts<O, K>, K> extends infer X extends number ? X : 1;
+  GetOpt<WidthOpts<O, K>, K> extends infer X
+  ? X extends number ? X : 1
+  : never;
 const widthOf = <O, K extends Width>(specified: number | undefined) =>
   (specified ?? 1) as WidthOf<O, K>;
 const widthOpts = <K extends Width, const O>(key: K, arg: O | undefined): WidthOpts<O, K> =>
@@ -102,7 +106,7 @@ export const bytesItem = <const O extends Count | BytesOpts = {}>(
 ): Merge<BytesBase, WidthOpts<O, "size">> =>
   merge({ binary: "bytes" }, widthOpts("size", sizeOrOpts));
 
-type ArrayOpts = NotAnItem & BaseOpts<RoArray<unknown>> & Opts<{ length: Count }>;
+type ArrayOpts = NotAnItem & BaseOpts<RoArray> & Opts<{ length: Count }>;
 
 export const arrayItem = <const L extends Layout, const O extends Count | ArrayOpts = {}>(
   layout:            L,
@@ -426,7 +430,7 @@ type NumCarrierRaw<I extends NumCarrier> = Extract<CarrierRaw<I>, NumType>;
 type Converted<I extends NumCarrier, T> =
   Merge<{ readonly custom: Conversion<NumCarrierRaw<I>, T> }, I>;
 
-const converted = <I extends NumCarrier, T>(
+const converted = <const I extends NumCarrier, T>(
   carrier: I,
   custom:  Conversion<NoInfer<NumCarrierRaw<I>>, T>,
 ): Converted<I, T> =>
@@ -570,16 +574,14 @@ const nicheConversion = <R extends CarrierRaw<Carrier>, S, const N extends Niche
   reserved: boolean,
 ): Conversion<R, S | N[number][0]> => {
   const kind = reserved ? "niche" : "alias";
-  const inner =
-    (carrier.custom ?? { to: identity, from: identity }) as unknown as Conversion<R, S>;
   //a raw the carrier reads as a name would serialize back as the name's raw. Under the
   //  conversion contract, a value is the carrier's iff it converts to a raw that converts back
-  //  to it - a raw of the carrier's primitive, as `from` may pass a foreign value through (the
-  //  identity does, and so does a niche for all but its names)
+  //  to it - a raw of the carrier's primitive, as `from` may pass a foreign value through (a
+  //  carrier without a conversion does, and so does a niche for all but its names)
   const isCarrierValue = tryOr(false)((value: unknown) => {
-    const raw = inner.from(value as S);
+    const raw = customFrom(carrier, value);
     return (carrier.binary === "bytes" ? isUint8Array(raw) : isNumType(raw)) &&
-           inner.to(raw) === value;
+           customTo(carrier, raw) === value;
   });
   for (const [value] of niches)
     if (isCarrierValue(value))
@@ -589,7 +591,7 @@ const nicheConversion = <R extends CarrierRaw<Carrier>, S, const N extends Niche
     carrier.binary !== "bytes" && (spec === "min" || spec === "max") && !isCarrierValue(spec);
   const mapping = resolveMapping<NicheValue, R>(
     carrier,
-    niches.map(([value, spec]) => [value, isExtreme(spec) ? spec : inner.from(spec as S)]),
+    niches.map(([value, spec]) => [value, isExtreme(spec) ? spec : customFrom(carrier, spec)]),
     capitalize(kind),
   );
   const nicheOf = (raw: R) => mapping.find(([, nicheRaw]) => valueEquals(nicheRaw, raw));
@@ -597,13 +599,13 @@ const nicheConversion = <R extends CarrierRaw<Carrier>, S, const N extends Niche
   return {
     to: raw => {
       const niche = nicheOf(raw);
-      return niche !== undefined ? niche[0] as N[number][0] : inner.to(raw);
+      return niche !== undefined ? niche[0] as N[number][0] : customTo(carrier, raw);
     },
     from: value => {
       if (valueToRaw.has(value))
         return valueToRaw.get(value)!;
 
-      const raw = inner.from(value as S);
+      const raw = customFrom(carrier, value);
       if (reserved) {
         const niche = nicheOf(raw);
         if (niche !== undefined)
@@ -617,7 +619,7 @@ const nicheConversion = <R extends CarrierRaw<Carrier>, S, const N extends Niche
 type NicheItem<N extends NicheList, C extends Carrier> =
   Merge<{ readonly custom: Conversion<CarrierRaw<C>, DeriveType<C> | N[number][0]> }, C>;
 
-const niched = <C extends Carrier, const N extends NicheList>(
+const niched = <const C extends Carrier, const N extends NicheList>(
   carrier:  C,
   niches:   N,
   reserved: boolean,
@@ -695,7 +697,11 @@ export interface DefaultOptionItem<
   O extends NumberSize | DefaultOptionOpts = {},
 > extends ConvertedOption<T, AbsentBody<Get<O, "permissive">>, SlotUint<O>> {}
 
-const convertedOption = <T extends CustomizableBytes, A extends Struct, I extends IdItem>(
+const convertedOption = <
+  const T extends CustomizableBytes,
+  const A extends Struct,
+  const I extends IdItem,
+>(
   someValue: T,
   absent:    A,
   id:        I,

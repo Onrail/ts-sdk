@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import type { Address } from "viem";
 import { hashTypedData, domainSeparator, encodeAbiParameters } from "viem";
 import { hex, bignum, utf8 } from "@onrail-xyz/utils";
-import { serialize, deserialize } from "@onrail-xyz/binary-layout";
+import { deserialize } from "@onrail-xyz/binary-layout";
 import { keccak256 } from "../src/hashing.js";
-import { selectorOf, wordSize, deadlineItem } from "../src/layouting.js";
+import { wordSize, deadlineItem, selectorOf } from "../src/layouting.js";
 import type { Eip712Data } from "../src/eip712.js";
 import { toViemTypedData } from "../src/eip712.js";
 import { permit, composePermitMsg } from "../src/permit.js";
@@ -17,9 +17,6 @@ const bob   = "0x2222222222222222222222222222222222222222" as Address;
 const maxUint32  = 2n ** 32n - 1n;
 const maxUint256 = 2n ** 256n - 1n;
 const hashStr = (s: string) => keccak256(utf8.encode(s));
-
-const serializeCall = (call: { data: readonly [any, any, any] }) =>
-  serialize(call.data[0], call.data[1]);
 
 //viem derives the domain's field list from which fields are present, so a matching separator also
 //  confirms that composePermitMsg's own EIP712Domain list agrees with it
@@ -36,12 +33,12 @@ describe("permit spec", () => {
     it("DOMAIN_SEPARATOR() has the correct selector", () => {
       const call = p.DOMAIN_SEPARATOR();
       assert.strictEqual(call.to, token);
-      const encoded = serializeCall(call);
+      const encoded = call.data;
       assert.deepStrictEqual(encoded, selectorOf("DOMAIN_SEPARATOR()"));
     });
 
     it("nonces(address) encodes owner after selector", () => {
-      const encoded = serializeCall(p.nonces(alice));
+      const encoded = p.nonces({ owner: alice }).data;
       assert.deepStrictEqual(encoded.subarray(0, 4), selectorOf("nonces(address)"));
       assert.strictEqual(encoded.length, 4 + wordSize);
     });
@@ -64,7 +61,7 @@ describe("permit spec", () => {
         result.data.subarray(0, 4),
         selectorOf("permit(address,address,uint256,uint256,uint8,bytes32,bytes32)"),
       );
-      // 4 byte selector + 7 × 32 byte slots
+      // 4 byte selector + 7 × 32 byte words
       assert.strictEqual(result.data.length, 4 + 7 * wordSize);
     });
 
@@ -170,7 +167,7 @@ describe("permit live query", () => {
     const p = permit(token);
     const [[domainSep, nonce]] = await query([
       p.DOMAIN_SEPARATOR(),
-      p.nonces(usdcTreasury),
+      p.nonces({ owner: usdcTreasury }),
     ]);
     assert.strictEqual(domainSep.length, 32);
     assert.strictEqual(typeof nonce, "bigint");

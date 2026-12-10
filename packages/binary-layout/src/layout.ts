@@ -132,7 +132,7 @@ export interface BytesItem extends ItemBase<"bytes", unknown>, Opts<{
 
 // ---- array ----
 
-export interface ArrayItem extends ItemBase<"array", RoArray<unknown>>, Opts<{
+export interface ArrayItem extends ItemBase<"array", RoArray>, Opts<{
   length: Count,
 }> {
   readonly layout: Layout,
@@ -194,7 +194,16 @@ export type Layout = Item | Struct;
 
 type NumericKeys<S> = Extract<keyof S, number | `${number}`>;
 
-type _Has<I, K extends keyof Surfacing> = Not<AllExtend<Get<I, K>, undefined>>;
+//`boolean` for a property that may be undefined: such an item is read both ways, and what
+//  derives from it is the union of the two readings
+type _Has<I, K extends keyof Surfacing> =
+  Get<I, K> extends infer V
+  ? [V] extends [undefined]
+    ? false
+    : undefined extends V
+    ? boolean
+    : true
+  : never;
 export type HasFixed <I> = _Has<I, "fixed" >;
 export type HasAs    <I> = _Has<I, "as"    >;
 export type HasCustom<I> = _Has<I, "custom">;
@@ -240,11 +249,11 @@ type ItemToType<II extends Item> =
   : never;
 
 type CustomToType<I> =
-  Get<I, "custom"> extends Conversion<infer _From, infer To> ? To : never;
+  Exclude<Get<I, "custom">, undefined> extends Conversion<infer _From, infer To> ? To : never;
 
 type ConvertOrOmit<I, Bare> =
   If<HasFixed<I>,
-    If<HasAs<I>, Get<I, "as">, If<HasCustom<I>, CustomToType<I>, undefined>>,
+    If<HasAs<I>, Exclude<Get<I, "as">, undefined>, If<HasCustom<I>, CustomToType<I>, undefined>>,
     If<HasCustom<I>, CustomToType<I>, Bare>
   >;
 
@@ -261,11 +270,15 @@ type NumItemToType<I extends NumItem> =
 
 //---BytesItem---
 
+//distributes over the layout's type: an item whose layout may be undefined holds that layout's
+//  value or raw bytes
 type BytesItemToType<I extends BytesItem> =
   ConvertOrOmit<I,
-    Get<I, "layout"> extends infer L extends Layout
-    ? DeriveType<L>
-    : RoUint8Array
+    Get<I, "layout"> extends infer L
+    ? L extends Layout
+      ? DeriveType<L>
+      : RoUint8Array
+    : never
   >;
 
 //---ArrayItem---
@@ -288,9 +301,9 @@ type IdPrimitive<I extends SwitchItem> =
 type VariantTagValue<V extends SwitchVariant, IdPrim> =
   V["id"] extends RangeId
   ? IdPrim //range variants surface the concrete wire value; a stray `as` is ignored
-  : [Get<V, "as">] extends [undefined]
-  ? V["id"]
-  : Get<V, "as">;
+  : Get<V, "as"> extends infer A //distributes: an `as` that may be undefined is it or the id
+  ? A extends undefined ? V["id"] : A
+  : never;
 
 //distributes over DTU: a switch body contributes one union member per inner variant, each
 //  gaining the outer tag - the flat multi-tag union of the subcommand pattern
@@ -301,17 +314,17 @@ type MergeTag<DTU, Tag extends string, TagValue> =
 
 //an unspecific switch body (`VariantBody` itself) would recurse forever through
 //  SwitchItemToType - collapse it to the wildcard object, mirroring StructToType. A pinned or
-//  converted switch body derives one arbitrary value rather than an object union to merge,
-//  so it derives a readable error instead. For struct bodies, Exclude narrows the declared union
-//  without adding Struct's index signature (an `& Struct` would trip the wildcard check) and stays
-//  resolvable when field types are still generic
+//  converted switch body derives one arbitrary value rather than an object union to merge, so
+//  one that is or may be either derives a readable error instead. For struct bodies, Exclude
+//  narrows the declared union without adding Struct's index signature (an `& Struct` would trip
+//  the wildcard check) and stays resolvable when field types are still generic
 type VariantBodyToType<L extends VariantBody> =
   L extends infer I extends SwitchItem
   ? SwitchItem extends I
     ? LayoutObject
-    : If<Or<HasFixed<I>, HasCustom<I>>,
-        { "!error": `a switch body in variant position must not carry fixed/custom` },
-        SwitchItemToType<I>
+    : If<AllExtend<Or<HasFixed<I>, HasCustom<I>>, false>,
+        SwitchItemToType<I>,
+        { "!error": `a switch body in variant position must not carry fixed/custom` }
       >
   : StructToType<Exclude<L, SwitchItem>>;
 

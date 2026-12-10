@@ -3,7 +3,7 @@ import type { Address, Transaction, RpcApi, RpcTransport,
 import { DEFAULT_RPC_CONFIG, createSolanaRpc,
          createRpc, createSolanaRpcApi, getTransactionDecoder } from "@solana/kit";
 import { isJsonRpcPayload } from "@solana/rpc-spec";
-import type { RoArray, RoUint8Array, MaybeArray, Function } from "@onrail-xyz/utils";
+import type { RoArray, RoPair, RoUint8Array, MaybeArray, Function } from "@onrail-xyz/utils";
 import { zip, mapTo, isArray, chunk, throwOnUndefined, base64, unixTime } from "@onrail-xyz/utils";
 import { deserialize } from "@onrail-xyz/binary-layout";
 import { base58, addressItem, addressLookupTableLayout,
@@ -615,7 +615,7 @@ export class ForkSvm {
 
     const unfetchedUpgradable = fetched
       .map(([acc, pId]) => [programDataAddressOf(acc), pId] as const)
-      .filter((pair): pair is readonly [Address, Address] =>
+      .filter((pair): pair is RoPair<Address, Address> =>
         pair[0] !== undefined && this.isUnfetched(pair[0]));
 
     if (unfetchedUpgradable.length > 0) {

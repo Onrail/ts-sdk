@@ -1,40 +1,35 @@
 import type { Address } from "viem";
 import type { RoUint8Array, OptionalArg } from "@onrail-xyz/utils";
 import type { KindWithAtomic } from "@onrail-xyz/amount";
-import { type AmountOrAtomic, toAtomicIfAmount, hashItem } from "@onrail-xyz/common";
-import { type Deadline, deadlineItem, evmTimestampItem, abiBoolItem,
-         abiSignatureItem, sigVariant, abiParam, amountParam, addressParam } from "./layouting.js";
-import { type ContractMethods, abiFunction, contractFromSpec } from "./client.js";
+import { type AmountOrAtomic, toAtomicIfAmount } from "@onrail-xyz/common";
+import { type Deadline, deadlineItem, evmTimestampItem } from "./layouting.js";
+import { abiFunction, sigVariant, indexed } from "./abi.js";
+import { abiAmount, abiTimestamp, abiDeadline, abiSignature } from "./abiExtensions.js";
+import { type ContractMethods, contractFromSpec } from "./contract.js";
 import type { Eip712Domain, Eip712Data, Eip712Message } from "./eip712.js";
 import { eip712DomainType } from "./eip712.js";
 
-const from       = addressParam("from"      );
-const to         = addressParam("to"        );
-const authorizer = addressParam("authorizer");
 //the standard's nonce is a caller-chosen bytes32, unrelated to EIP-2612's sequential uint256
-const nonce       = abiParam("nonce",       "bytes32",               hashItem        );
-const validAfter  = abiParam("validAfter",  "uint256",               evmTimestampItem);
-const validBefore = abiParam("validBefore", "uint256",               deadlineItem    );
-const signature   = abiParam("signature",   "uint8,bytes32,bytes32", abiSignatureItem);
+const nonce       = "bytes32";
+const validAfter  = abiTimestamp;
+const validBefore = abiDeadline;
+const signature   = abiSignature;
 
-const erc3009Spec = <const K extends KindWithAtomic | undefined = undefined>(
+export const erc3009Spec = <const K extends KindWithAtomic | undefined = undefined>(
   ...kind: OptionalArg<K>
 ) => {
-  const value = amountParam("value", "uint256", ...kind);
+  const value = abiAmount("uint256", ...kind);
 
   //one parameter list under two names: the receiving variant binds the submitter to be `to`
   const withAuthorization = <N extends string>(name: N) =>
-    abiFunction(name, [from, to, value, validAfter, validBefore, nonce, signature],
-      (from, to, value, validAfter, validBefore, nonce, signature) =>
-        ({ from, to, value, validAfter, validBefore, nonce, signature }));
+    abiFunction(name,
+      { from: "address", to: "address", value, validAfter, validBefore, nonce, signature });
 
   return [
-    abiFunction("authorizationState", [authorizer, nonce],
-      (authorizer, nonce) => ({ authorizer, nonce }), abiBoolItem),
+    abiFunction("authorizationState", { authorizer: "address", nonce }, "bool"),
     withAuthorization("transferWithAuthorization"),
     withAuthorization("receiveWithAuthorization"),
-    abiFunction("cancelAuthorization", [authorizer, nonce, signature],
-      (authorizer, nonce, signature) => ({ authorizer, nonce, signature })),
+    abiFunction("cancelAuthorization", { authorizer: "address", nonce, signature }),
   ] as const;
 };
 
@@ -45,9 +40,10 @@ export const erc3009 = <const K extends KindWithAtomic | undefined = undefined>(
   contractFromSpec(contract, erc3009Spec(...kind));
 
 //the standard's events as `buildParseEvent` variants; its reverts are left to implementations
+const used = { authorizer: indexed("address"), nonce: indexed(nonce) } as const;
 export const erc3009Events = [
-  sigVariant("AuthorizationUsed",     authorizer, nonce),
-  sigVariant("AuthorizationCanceled", authorizer, nonce),
+  sigVariant("AuthorizationUsed",     used),
+  sigVariant("AuthorizationCanceled", used),
 ] as const;
 
 // ---- EIP-3009 Authorization Messages ----

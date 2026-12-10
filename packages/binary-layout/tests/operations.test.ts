@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import { strict as assert } from "node:assert";
 import type { RoUint8Array, Brand } from "@onrail-xyz/utils";
-import type { DeriveType, Layout, Conversion, CustomizableBytes } from "../src/index.js";
+import type { DeriveType, Layout, Conversion,
+              CustomizableBytes, SetEndianness } from "../src/index.js";
 import { serialize, deserialize,
          setEndianness, withCustom, pin, pipedConversion,
          spreadLayout, unwrapSingleton, buildDiscriminator,
@@ -179,6 +180,36 @@ describe("setEndianness", () => {
     //@ts-expect-error nested tags are required too
     typeOnly(() => serialize(nle, { cmd: "a", x: 1 }));
   });
+
+  //regression: SetEndianness left an item whose prefix or layout may be undefined as it was,
+  //  while the runtime flips whichever of them is there
+  it("flips a prefix or a layout that may be undefined where it is there", () => {
+    const u16 = uintItem(2);
+    type U16 = typeof u16;
+    type Le16 = { readonly binary: "uint", readonly size: 2, readonly endianness: "little" };
+    pinEq<
+      SetEndianness<{ readonly binary: "bytes", readonly layout: { readonly n: U16 } | undefined },
+                    "little">,
+      { readonly binary: "bytes", readonly layout: { readonly n: Le16 } | undefined }
+    >(true);
+    pinEq<
+      SetEndianness<{ readonly binary: "bytes", readonly size: U16 | undefined }, "little">,
+      { readonly binary: "bytes", readonly size: Le16 | undefined }
+    >(true);
+    pinEq<
+      SetEndianness<
+        { readonly binary: "array", readonly layout: U16, readonly length: U16 | undefined },
+        "little"
+      >,
+      { readonly binary: "array", readonly layout: Le16, readonly length: Le16 | undefined }
+    >(true);
+
+    const framed = (prefix: U16 | undefined) => ({ binary: "bytes", size: prefix }) as const;
+    assert.deepEqual(setEndianness(framed(u16), "little"),
+                     { binary: "bytes", size: { ...u16, endianness: "little" } });
+    assert.deepEqual(setEndianness(framed(undefined), "little"),
+                     { binary: "bytes", size: undefined });
+  });
 });
 
 //these pin the *derived* types, which the return types of spreadLayout/unwrapSingleton only started
@@ -197,6 +228,19 @@ pinEq<
 >(true);
 pinEq<
   ReturnType<typeof unwrapSingleton<{ _pad: ReturnType<typeof paddingItem> }>>, never
+>(true);
+//regression: only the struct without a surfaced field was declined, while two of them, and a
+//  second that may be omitted, typechecked and threw
+const _pinByte = uintItem(1);
+pinEq<
+  ReturnType<typeof unwrapSingleton<{ a: typeof _pinByte, b: typeof _pinByte }>>, never
+>(true);
+pinEq<
+  ReturnType<typeof unwrapSingleton<{
+    a:   typeof _pinByte,
+    pad: { binary: "uint", size: 1, fixed: 5 | undefined },
+  }>>,
+  never
 >(true);
 
 describe("manipulate", () => {

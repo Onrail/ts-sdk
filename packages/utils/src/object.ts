@@ -58,6 +58,32 @@ export type Get<O, K extends PropertyKey> =
 export type GetOpt<O, K extends PropertyKey, Absent = undefined> =
   O extends unknown ? K extends keyof O ? O[K] : Absent : never;
 
+//GetOpt's value, for the body of a function that is generic over its options. A plain read is
+//  typed by O's constraint there, which has forgotten what the caller passed:
+//    const f = <const O extends Opts<{ size: number }> = {}>(...[opts]: OptionalArg<O>) => {
+//      opts?.size;           //number | undefined
+//      getOpt(opts, "size"); //GetOpt<O, "size">
+//    };
+export function getOpt<O, K extends keyof O>(opts: O | undefined, key: K): GetOpt<O, K> {
+  return opts?.[key] as GetOpt<O, K>;
+}
+
+//an option read with a fallback: the fallback takes the place of undefined, whether the option
+//  was left out or passed as undefined. GetOpt is spelled twice rather than bound once with
+//  `extends infer`: while O is open, a conditional over the binding has the constraint unknown,
+//  where this union keeps the option's own - a size is still known to be a number
+export type GetOptOr<O, K extends PropertyKey, Fallback> =
+  | Exclude<GetOpt<O, K>, undefined>
+  | (undefined extends GetOpt<O, K> ? Fallback : never);
+
+export function getOptOr<
+        O,
+        K extends keyof O,
+  const F,
+>(opts: O | undefined, key: K, fallback: F): GetOptOr<O, K, F> {
+  return (opts?.[key] === undefined ? fallback : opts[key]) as GetOptOr<O, K, F>;
+}
+
 // ---- TrueKeys ----
 
 //the type-level counterpart of filtering an object's keys by a predicate: since TS has no

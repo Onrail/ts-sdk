@@ -23,20 +23,26 @@ export type Existential = any;
 //    the default type of the parameters, otherwise `Test` would become false after our overload:
 // type TestFunc = (...args: [string, number]) => boolean;
 // type Test = TestFunc extends Function ? true : false; //true for built-in
-export type Function<P extends RoArray<unknown> = RoArray<Existential>, R = unknown> =
+export type Function<P extends RoArray = RoArray<Existential>, R = unknown> =
   (...args: P) => R;
 
 export type Guard<T, U extends T> = (val: T) => val is U;
 
 export type Predicate<T> = Function<[T], boolean>;
 
-export type NeTuple  <T = unknown> = [T, ...T[]];
-export type Tuple    <T = unknown> = NeTuple<T> | [];
-export type RoNeTuple<T = unknown> = readonly [T, ...T[]];
-export type RoTuple  <T = unknown> = RoNeTuple<T> | readonly [];
-export type RoArray  <T = unknown> = readonly T[];
-export type RoPair   <T = unknown, U = unknown> = readonly [T, U];
-export type StrRecord<T = unknown> = Record<string, T>;
+//a pair and a triple have no defaults: with them `RoTriple<A, B>` would be legal, a triple that
+//  does not show its third element
+export type RoSingle<T = unknown> = readonly [T];
+export type RoPair  <T, U>        = readonly [T, U];
+export type RoTriple<T, U, V>     = readonly [T, U, V];
+
+export type NeTuple    <T = unknown> = [T, ...T[]];
+export type Tuple      <T = unknown> = NeTuple<T> | [];
+export type RoNeTuple  <T = unknown> = readonly [T, ...T[]];
+export type RoTuple    <T = unknown> = RoNeTuple<T> | readonly [];
+export type RoArray    <T = unknown> = readonly T[];
+export type StrRecord  <T = unknown> = Record<string, T>;
+export type RoStrRecord<T = unknown> = Readonly<StrRecord<T>>;
 
 //a tuple whose length is known: an open tail (`[T, ...T[]]`) is a RoTuple, but its length is
 //  `number` like any array's, and no walker can promise a tuple over it

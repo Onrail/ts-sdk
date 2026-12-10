@@ -52,14 +52,24 @@ export const hasAs = (item: Item): boolean =>
 export const hasCustom = (item: Item): boolean =>
   (item as { custom?: unknown }).custom !== undefined;
 
-export const customOf = (item: Item): Conversion | undefined =>
-  (item as { custom?: Conversion }).custom;
-
 export const fixedOf = (item: Item): any =>
   (item as { fixed?: unknown }).fixed;
 
 export const asOf = (item: Item): any =>
   (item as { as?: unknown }).as;
+
+export const customOf = (item: Item): Conversion | undefined =>
+  (item as { custom?: Conversion }).custom;
+
+export const customTo = (item: Item, raw: unknown): any => {
+  const custom = customOf(item);
+  return custom !== undefined ? custom.to(raw) : raw;
+};
+
+export const customFrom = (item: Item, value: unknown): any => {
+  const custom = customOf(item);
+  return custom !== undefined ? custom.from(value) : value;
+};
 
 //callers must only invoke this for items carrying `fixed`
 export const surfaceFixed = (item: Item): unknown =>
@@ -292,12 +302,9 @@ export const variantTagMatches = (variant: SwitchVariant, tagValue: unknown): bo
 //variant lookup by tag value of the data (serialization direction)
 export function findVariantByTagValue(item: SwitchItem, tagValue: unknown): SwitchVariant {
   const index = variantIndexOf(item);
-  const variant = index.byTagValue.get(tagValue)
-    ?? (isNumType(tagValue) ? findRange(index.ranges, tagValue) : undefined);
-  if (variant === undefined)
-    throw new Error(`unknown tag value: ${tagValue}`);
-
-  return variant;
+  return index.byTagValue.get(tagValue)
+    ?? (isNumType(tagValue) ? findRange(index.ranges, tagValue) : undefined)
+    ?? raise(`unknown tag value: ${tagValue}`);
 }
 
 export const rawIdOf = (variant: SwitchVariant, tagValue: unknown): NumType =>

@@ -3,11 +3,10 @@ import assert from "node:assert/strict";
 import type { Address, Hex } from "viem";
 import { hashTypedData, domainSeparator, encodeAbiParameters, encodeEventTopics } from "viem";
 import { hex, bignum, utf8 } from "@onrail-xyz/utils";
-import { serialize } from "@onrail-xyz/binary-layout";
 import { keccak256 } from "../src/hashing.js";
-import { selectorOf, wordSize } from "../src/layouting.js";
+import { wordSize, selectorOf } from "../src/layouting.js";
+import { buildParseEvent } from "../src/abi.js";
 import { type Eip712Data, toViemTypedData } from "../src/eip712.js";
-import { buildParseEvent } from "../src/parsing.js";
 import { erc3009, erc3009Events,
          composeTransferWithAuthorizationMsg,
          composeReceiveWithAuthorizationMsg,
@@ -25,9 +24,6 @@ const packedSig = new Uint8Array([
   ...new Uint8Array(32).fill(0x11), ...new Uint8Array(32).fill(0x22), 28,
 ]);
 
-const serializeCall = (call: { data: readonly [any, any, any] }) =>
-  serialize(call.data[0], call.data[1]);
-
 const wordOf = (data: Uint8Array, index: number) =>
   bignum.fromBytes(data.subarray(4 + index * wordSize, 4 + (index + 1) * wordSize));
 
@@ -42,9 +38,9 @@ describe("erc3009 spec", () => {
 
   describe("read calls", () => {
     it("authorizationState encodes authorizer and nonce after selector", () => {
-      const call = a.authorizationState(alice, nonce);
+      const call = a.authorizationState({ authorizer: alice, nonce });
       assert.strictEqual(call.to, token);
-      const encoded = serializeCall(call);
+      const encoded = call.data;
       assert.deepStrictEqual(
         encoded.subarray(0, 4), selectorOf("authorizationState(address,bytes32)"),
       );
@@ -219,7 +215,9 @@ before(async () => { hasNetwork = await probeNetwork(); });
 describe("erc3009 live query", () => {
   it("reads an unused authorization state from USDC", { timeout: liveTimeout }, async (t) => {
     if (!hasNetwork) return t.skip("no network");
-    const [[used]] = await query([erc3009(token).authorizationState(usdcTreasury, nonce)]);
+    const [[used]] = await query([
+      erc3009(token).authorizationState({ authorizer: usdcTreasury, nonce }),
+    ]);
     assert.strictEqual(used, false);
   });
 });
