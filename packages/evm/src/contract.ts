@@ -44,7 +44,7 @@ export const toViemTx = (tx: ContractTx): ViemTx => ({
 //   the function returns where the row has an output. Whether the call is run in a query or sent
 //   in a transaction is its user's business, not the spec's.
 
-type ContractSpec = RoTuple<FuncSpec>;
+export type ContractSpec = RoTuple<FuncSpec>;
 
 type Call = Readonly<{ to: Address; data: Uint8Array }>;
 
@@ -60,7 +60,9 @@ type ParamsArg<P extends AbiParams> =
 type ContractMethodOf<P extends AbiParams, R extends AbiEncodable | undefined> =
   (...args: ParamsArg<P>) => ContractCall<R>;
 
-export type ContractMethods<S extends ContractSpec> = {
+//`in out`: tsc measures S as contravariant, which ignores the outputs. Without the annotation
+//  a contract whose method returns bigints is assignable to one whose method returns amounts
+export type ContractMethods<in out S extends ContractSpec> = {
   readonly [E in S[number] as E extends FuncSpec<infer N> ? FuncKey<N> : never]:
     E extends FuncSpec<FuncName, infer P, infer R>
     ? ContractMethodOf<P, R>

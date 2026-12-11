@@ -12,11 +12,13 @@ export type AmountOr<K extends KindWithAtomic | undefined, Raw> =
 export type AmountOrAtomic<K extends KindWithAtomic | undefined = KindWithAtomic | undefined> =
   AmountOr<K, bigint>;
 
-export const fromAtomicIfKind = <const K extends KindWithAtomic | undefined = undefined>(
+const _fromAtomicIfKind = <const K extends KindWithAtomic | undefined>(
   amount:    bigint,
   ...[kind]: OptionalArg<K>
 ): AmountOrAtomic<K> =>
   (kind ? Amount.from(amount, kind as K & KindWithAtomic, "atomic") : amount) as any;
+export const fromAtomicIfKind:
+  typeof _fromAtomicIfKind<undefined> & typeof _fromAtomicIfKind = _fromAtomicIfKind;
 
 export const toAtomicIfAmount = (aoa: AmountOrAtomic): bigint =>
   typeof aoa === "bigint" ? aoa : aoa.in("atomic");

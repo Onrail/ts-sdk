@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-//Guards emitted declarations on three axes: @types/node types leaking out, size, and validity.
+//Guards emitted declarations on four axes: @types/node types leaking out, size, elided types,
+//  and validity.
 //  Every package compiles with "types": ["node"] (TextEncoder/TextDecoder are unavailable
 //  otherwise), so an inferred return type flowing out of a node-typed API silently makes a
 //  package uninstallable for consumers without @types/node - e.g. TextEncoder.encode() infers
-//  NodeJS.NonSharedUint8Array, which is only nameable with those types present. Validity: tsc
-//  does not check the declarations it prints, and an inferred type it has to respell can come
-//  out as one that does not compile.
+//  NodeJS.NonSharedUint8Array, which is only nameable with those types present. Elision: a type
+//  tsc gives up printing comes out as `/*elided*/ any`, a valid declaration that types the export
+//  as `any` for every consumer (seen for `typeof f<X>` where `f` is local to a function).
+//  Validity: tsc does not check the declarations it prints, and an inferred type it has to
+//  respell can come out as one that does not compile.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -19,7 +22,7 @@ const nodeOnlyPackages = new Set(['fork-svm']);
 
 //conditional-ladder expansions print as one enormous line (mechanism: DeclarationEmit.md); every
 //  hand-written declaration stays well under this, including deliberately long ones like svm's
-//  `allAddresses` literal (3000) and binary-layout's `SetItemEndianness` conditional (957)
+//  `allAddresses` literal (3000) and binary-layout's `SetItemEndianness` conditional (about 900)
 const lineCeiling = 4000;
 
 //object-type expansions print multi-line and indented, invisible to line width, so file size is
@@ -44,6 +47,7 @@ const portable = { esnext: [], 'esnext,dom': [] };
 
 let oversized = 0;
 let slack = 0;
+let elided = 0;
 for (const pkg of packageNames()) {
   let dist;
   try {
@@ -76,6 +80,12 @@ for (const pkg of packageNames()) {
         ++slack;
       }
     }
+    lines.forEach((line, i) => {
+      if (line.includes('/*elided*/')) {
+        console.error(`✗ ${rel}:${i + 1}: elided type`);
+        ++elided;
+      }
+    });
   }
 
   if (!nodeOnlyPackages.has(pkg)) {
@@ -110,11 +120,13 @@ const leaks = invalid ? '' : Object.entries(portable)
   .map(([lib, files]) => tscErrors([...portableOptions, '--lib', lib, ...files]))
   .join('');
 
-if (leaks || oversized > 0 || slack > 0 || invalid) {
+if (leaks || oversized > 0 || slack > 0 || elided > 0 || invalid) {
   if (oversized > 0)
     console.error(`\n${oversized} over-wide declaration(s). Annotate the offending exports explicitly.`);
   if (slack > 0)
     console.error(`\n${slack} debt budget(s) looser than their file. Tighten them as indicated.`);
+  if (elided > 0)
+    console.error(`\n${elided} elided type(s), each \`any\` to a consumer. Write the type out.`);
   if (invalid)
     console.error(`\n${invalid}\nPublished declarations do not type-check (node type leaks are checked ` +
       'once they do). Annotate the offending exports explicitly.');
@@ -126,4 +138,5 @@ if (leaks || oversized > 0 || slack > 0 || invalid) {
 
 console.log('✓ no node types leaked into published declarations');
 console.log(`✓ no declaration wider than ${lineCeiling} chars or file over ${sizeCeiling} bytes (${lineDebt.size + sizeDebt.size} on the debt lists)`);
+console.log('✓ no elided type in published declarations');
 console.log('✓ published declarations type-check without skipLibCheck');

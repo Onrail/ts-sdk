@@ -301,10 +301,19 @@ export function kind<
   return { name, units, standard, systems, ...meta } as any;
 }
 
-export function identifyKind<const K extends Kind, A extends boolean = false>(
+export function identifyKind<const K extends Kind>(
+  kinds: RoArray<K>,
+  str:   string,
+): K | undefined;
+export function identifyKind<const K extends Kind, A extends boolean>(
+  kinds:          RoArray<K>,
+  str:            string,
+  allowAmbiguous: A,
+): If<A, K[], K | undefined>;
+export function identifyKind<const K extends Kind, A extends boolean>(
   kinds:           RoArray<K>,
   str:             string,
-  allowAmbiguous?: A
+  allowAmbiguous?: A,
 ): If<A, K[], K | undefined> {
   const { pairs } = segment(str);
   const symbols = pairs.map(p => str.substring(p.symbol[0], p.symbol[1]));

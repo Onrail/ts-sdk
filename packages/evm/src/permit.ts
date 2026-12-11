@@ -12,7 +12,7 @@ import { eip712DomainType } from "./eip712.js";
 const deadline  = abiDeadline;
 const signature = abiSignature;
 
-export const permitSpec = <const K extends KindWithAtomic | undefined = undefined>(
+const _permitSpec = <const K extends KindWithAtomic | undefined>(
   ...kind: OptionalArg<K>
 ) => {
   const value = abiAmount("uint256", ...kind);
@@ -26,12 +26,14 @@ export const permitSpec = <const K extends KindWithAtomic | undefined = undefine
     abiFunction("DOMAIN_SEPARATOR", {},                     "bytes32"),
   ] as const;
 };
+export const permitSpec: typeof _permitSpec<undefined> & typeof _permitSpec = _permitSpec;
 
-export const permit = <const K extends KindWithAtomic | undefined = undefined>(
+const _permit = <const K extends KindWithAtomic | undefined>(
   contract: Address,
   ...kind:  OptionalArg<K>
 ): ContractMethods<ReturnType<typeof permitSpec<K>>> =>
   contractFromSpec(contract, permitSpec(...kind));
+export const permit: typeof _permit<undefined> & typeof _permit = _permit;
 
 const permitType = [
   { name: "owner",    type: "address" },

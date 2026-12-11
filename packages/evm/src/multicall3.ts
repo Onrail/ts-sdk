@@ -31,7 +31,7 @@ const baseFeeItem = <
 ) as BaseFeeItem<K, G>;
 
 //the contract's structs under their Solidity names; the kind is that of the chain's native token
-export const multicall3Vocabulary = <const K extends KindWithAtomic | undefined = undefined>(
+const _multicall3Vocabulary = <const K extends KindWithAtomic | undefined>(
   ...kind: OptionalArg<K>
 ) => {
   const value = abiAmount("uint256", ...kind);
@@ -42,11 +42,13 @@ export const multicall3Vocabulary = <const K extends KindWithAtomic | undefined 
     Result:     abiTuple({ success: "bool", returnData: "bytes" }),
   };
 };
+export const multicall3Vocabulary:
+  typeof _multicall3Vocabulary<undefined> & typeof _multicall3Vocabulary = _multicall3Vocabulary;
 
 //the kinds are the native token's and that of gas
-export const multicall3Spec = <
-  const K extends KindWithAtomic | undefined = undefined,
-  const G extends KindWithAtomic | undefined = undefined,
+const _multicall3Spec = <
+  const K extends KindWithAtomic | undefined,
+  const G extends KindWithAtomic | undefined,
 >(...kinds: OptionalArg<K, OptionalArg<G>>) => {
   const kind       = argOf(kinds);
   const gasKind    = argOf(restOf(kinds));
@@ -81,11 +83,21 @@ export const multicall3Spec = <
     abiFunction("getChainId",                {},                         "uint256"   ),
   ] as const;
 };
+export const multicall3Spec:
+  & typeof _multicall3Spec<undefined, undefined>
+  & (<const K extends KindWithAtomic | undefined>(...kind: OptionalArg<K>) =>
+      ReturnType<typeof _multicall3Spec<K, undefined>>)
+  & typeof _multicall3Spec = _multicall3Spec;
 
-export const multicall3 = <
-  const K extends KindWithAtomic | undefined = undefined,
-  const G extends KindWithAtomic | undefined = undefined,
+const _multicall3 = <
+  const K extends KindWithAtomic | undefined,
+  const G extends KindWithAtomic | undefined,
 >(contract: Address = multicall3Address,
   ...kinds: OptionalArg<K, OptionalArg<G>>
 ): ContractMethods<ReturnType<typeof multicall3Spec<K, G>>> =>
   contractFromSpec(contract, multicall3Spec(...kinds));
+export const multicall3:
+  & typeof _multicall3<undefined, undefined>
+  & (<const K extends KindWithAtomic | undefined>(contract?: Address, ...kind: OptionalArg<K>) =>
+      ReturnType<typeof _multicall3<K, undefined>>)
+  & typeof _multicall3 = _multicall3;

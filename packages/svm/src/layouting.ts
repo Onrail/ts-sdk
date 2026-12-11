@@ -47,19 +47,25 @@ const kitLamportsItem = {
 
 //spread-override instead of littleEndian(): running SetEndianness over the (kind-conditional)
 //  AmountItem type blows the instantiation depth in downstream DeriveTypes
-export const svmAmountItem = <
-  const K extends KindWithAtomic | undefined = undefined,
-        S extends number = 8,
+const _svmAmountItem = <
+  const K extends KindWithAtomic | undefined,
+        S extends number,
 >(...args: OptionalArg<K, OptionalArg<S>>) =>
   ({ ...amountItem((args[1] ?? 8) as S, argOf(args)), endianness: "little" } as const);
+export const svmAmountItem:
+  & typeof _svmAmountItem<undefined, 8>
+  & (<const K extends KindWithAtomic | undefined>(...kind: OptionalArg<K>) =>
+      ReturnType<typeof _svmAmountItem<K, 8>>)
+  & typeof _svmAmountItem = _svmAmountItem;
 
 export type LamportsItem<KS extends KindWithAtomic | undefined> =
   KS extends KindWithAtomic ? ReturnType<typeof svmAmountItem<KS>> : typeof kitLamportsItem;
 
-export const lamportsItem = <
-  const KS extends KindWithAtomic | undefined = undefined,
+const _lamportsItem = <
+  const KS extends KindWithAtomic | undefined,
 >(...[solKind]: OptionalArg<KS>): LamportsItem<KS> =>
   (solKind ? svmAmountItem(solKind) : kitLamportsItem) as any;
+export const lamportsItem: typeof _lamportsItem<undefined> & typeof _lamportsItem = _lamportsItem;
 
 const vecLengthItem = { binary: "uint", size: 4, endianness: "little" } as const;
 
@@ -154,13 +160,15 @@ export const cOptionItem = <const L extends Layout>(layout: L): COptionItem<L> =
 
 export const cOptionAddressItem = cOptionItem(addressItem);
 
-export const cOptionLamportsItem = <
-  const KS extends KindWithAtomic | undefined = undefined,
+const _cOptionLamportsItem = <
+  const KS extends KindWithAtomic | undefined,
 >(...solKind: OptionalArg<KS>) =>
   cOptionItem(lamportsItem(...solKind));
+export const cOptionLamportsItem:
+  typeof _cOptionLamportsItem<undefined> & typeof _cOptionLamportsItem = _cOptionLamportsItem;
 
-export const mintAccountLayout = <
-  const KT extends KindWithAtomic | undefined = undefined,
+const _mintAccountLayout = <
+  const KT extends KindWithAtomic | undefined,
 >(...tokenKind: OptionalArg<KT>) => ({
   mintAuthority:   cOptionAddressItem,
   supply:          svmAmountItem(...tokenKind),
@@ -168,6 +176,8 @@ export const mintAccountLayout = <
   isInitialized:   boolItem(),
   freezeAuthority: cOptionAddressItem,
 } as const);
+export const mintAccountLayout:
+  typeof _mintAccountLayout<undefined> & typeof _mintAccountLayout = _mintAccountLayout;
 
 export type MintAccount<KT extends KindWithAtomic | undefined = undefined> =
   DeriveType<ReturnType<typeof mintAccountLayout<KT>>>;
@@ -178,9 +188,9 @@ export const initStates = ["Uninitialized", "Initialized"] as const;
 
 export const tokenStates = [...initStates, "Frozen"] as const;
 
-export const tokenAccountLayout = <
-  const KT extends KindWithAtomic | undefined = undefined,
-  const KS extends KindWithAtomic | undefined = undefined,
+const _tokenAccountLayout = <
+  const KT extends KindWithAtomic | undefined,
+  const KS extends KindWithAtomic | undefined,
 >(...kinds: OptionalArg<KT, OptionalArg<KS>>) => ({
   mint:            addressItem,
   owner:           addressItem,
@@ -191,6 +201,11 @@ export const tokenAccountLayout = <
   delegatedAmount: svmAmountItem(argOf(kinds)),
   closeAuthority:  cOptionAddressItem,
 } as const);
+export const tokenAccountLayout = _tokenAccountLayout as
+  & typeof _tokenAccountLayout<undefined, undefined>
+  & (<const KT extends KindWithAtomic | undefined>(...tokenKind: OptionalArg<KT>) =>
+      ReturnType<typeof _tokenAccountLayout<KT, undefined>>)
+  & typeof _tokenAccountLayout;
 
 export type TokenAccount<
   KT extends KindWithAtomic | undefined = undefined,
@@ -202,8 +217,8 @@ export type TokenAccount<
 //  initialized size either way, so the three data fields read as zeros while the state is
 //  Uninitialized - as Kit's own decoder reads them
 const nonceVersion = ["Legacy", "Current"] as const;
-export const durableNonceAccountLayout = <
-  const KS extends KindWithAtomic | undefined = undefined,
+const _durableNonceAccountLayout = <
+  const KS extends KindWithAtomic | undefined,
 >(...solKind: OptionalArg<KS>) => ({
   version:              cEnumItem(nonceVersion, 4),
   state:                cEnumItem(initStates,   4),
@@ -211,6 +226,9 @@ export const durableNonceAccountLayout = <
   blockhash:            hashItem,
   lamportsPerSignature: lamportsItem(...solKind),
 } as const satisfies Struct);
+export const durableNonceAccountLayout:
+  & typeof _durableNonceAccountLayout<undefined>
+  & typeof _durableNonceAccountLayout = _durableNonceAccountLayout;
 
 export type DurableNonceAccount<KS extends KindWithAtomic | undefined = undefined> =
   DeriveType<ReturnType<typeof durableNonceAccountLayout<KS>>>;

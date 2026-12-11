@@ -49,14 +49,22 @@ type RpcAccountInfo = Readonly<{
 }> | null;
 
 const toAccountInfo = <
-  const KS extends KindWithAtomic | undefined = undefined,
->(accInfo: RpcAccountInfo, ...solKind: OptionalArg<KS>): AccountInfo<KS> | undefined =>
+  const KS extends KindWithAtomic | undefined,
+>(accInfo:    RpcAccountInfo,
+  ...solKind: OptionalArg<KS>
+): AccountInfo<KS> | undefined =>
   accInfo
   ? { ...accInfo,
       data: base64.decode(accInfo.data[0]),
       lamports: fromAtomicIfKind(accInfo.lamports, ...solKind) as LamportsType<KS>,
     }
   : undefined;
+
+type KindlessGetter<T> = <
+  const A extends MaybeArray<Address>,
+>(client:    Client,
+  addressEs: A,
+) => Promise<MapArrayness<A, T | undefined>>;
 
 const encb64 = { encoding: "base64" } as const;
 const encb64NoData = { ...encb64, dataSlice: { offset: 0, length: 0 } } as const;
@@ -65,9 +73,9 @@ export const sendTransaction =
   (client: Client, wireTx: Base64EncodedWireTransaction): Promise<Signature> =>
     client.sendTransaction(wireTx, encb64).send();
 
-export const getAccountInfo = <
+const _getAccountInfo = <
   const A  extends MaybeArray<Address>,
-  const KS extends KindWithAtomic | undefined = undefined
+  const KS extends KindWithAtomic | undefined,
 >(client:     Client,
   addressEs:  A,
   ...solKind: OptionalArg<KS>
@@ -76,10 +84,12 @@ export const getAccountInfo = <
     ? client.getMultipleAccounts(addressEs, encb64)
     : client.getAccountInfo(addressEs, encb64)
   ).send().then(res => mapTo(res.value)(accInfo => toAccountInfo(accInfo, ...solKind))) as any;
+export const getAccountInfo = _getAccountInfo as
+  KindlessGetter<AccountInfo> & typeof _getAccountInfo;
 
-export const getBalance = <
+const _getBalance = <
   const A  extends MaybeArray<Address>,
-  const KS extends KindWithAtomic | undefined = undefined
+  const KS extends KindWithAtomic | undefined,
 >(client:     Client,
   addressEs:  A,
   ...solKind: OptionalArg<KS>
@@ -90,6 +100,7 @@ export const getBalance = <
   ).send().then(res => mapTo(res.value)(accInfo =>
     accInfo ? fromAtomicIfKind(accInfo.lamports, ...solKind) : undefined
   )) as any;
+export const getBalance = _getBalance as KindlessGetter<Lamports> & typeof _getBalance;
 
 export const getDeserializedAccount = <
   const A extends MaybeArray<Address>,
@@ -122,27 +133,34 @@ const getOwnedAccount = <
 
 const tokenPrograms = [tokenProgramId, token2022ProgramId];
 
-export const getMint = <
-  const KT extends KindWithAtomic | undefined = undefined,
+const _getMint = <
+  const KT extends KindWithAtomic | undefined,
 >(client:       Client,
   mintAddress:  Address,
   ...tokenKind: OptionalArg<KT>
 ): Promise<MintAccount<KT> | undefined> =>
   getOwnedAccount(client, mintAddress, mintAccountLayout(...tokenKind), tokenPrograms);
+export const getMint: typeof _getMint<undefined> & typeof _getMint = _getMint;
 
-export const getTokenAccount = <
+const _getTokenAccount = <
   const A  extends MaybeArray<Address>,
-  const KT extends KindWithAtomic | undefined = undefined,
-  const KS extends KindWithAtomic | undefined = undefined,
+  const KT extends KindWithAtomic | undefined,
+  const KS extends KindWithAtomic | undefined,
 >(client:    Client,
   tokenAccs: A,
   ...kinds:  OptionalArg<KT, OptionalArg<KS>>
 ): Promise<MapArrayness<A, TokenAccount<KT, KS> | undefined>> =>
   getOwnedAccount(client, tokenAccs, tokenAccountLayout(...kinds), tokenPrograms);
+export const getTokenAccount = _getTokenAccount as
+  & KindlessGetter<TokenAccount>
+  & (<const A extends MaybeArray<Address>, const KT extends KindWithAtomic | undefined>(
+      client: Client, tokenAccs: A, ...tokenKind: OptionalArg<KT>
+    ) => Promise<MapArrayness<A, TokenAccount<KT> | undefined>>)
+  & typeof _getTokenAccount;
 
-export const getTokenBalance = <
+const _getTokenBalance = <
   const A  extends MaybeArray<Address>,
-  const KT extends KindWithAtomic | undefined = undefined,
+  const KT extends KindWithAtomic | undefined,
 >(client:       Client,
   tokenAccs:    A,
   ...tokenKind: OptionalArg<KT>
@@ -151,15 +169,18 @@ export const getTokenBalance = <
     .then(res => mapTo(res)(maybeToken =>
       (maybeToken as { amount: AmountOrAtomic<KT> } | undefined)?.amount,
     )) as any;
+export const getTokenBalance = _getTokenBalance as KindlessGetter<bigint> & typeof _getTokenBalance;
 
-export const getDurableNonceAccount = <
+const _getDurableNonceAccount = <
   const A  extends MaybeArray<Address>,
-  const KS extends KindWithAtomic | undefined = undefined,
+  const KS extends KindWithAtomic | undefined,
 >(client:    Client,
   addressEs: A,
   ...kind:   OptionalArg<KS>
 ): Promise<MapArrayness<A, DurableNonceAccount<KS> | undefined>> =>
   getOwnedAccount(client, addressEs, durableNonceAccountLayout(...kind), [systemProgramId]);
+export const getDurableNonceAccount = _getDurableNonceAccount as
+  KindlessGetter<DurableNonceAccount> & typeof _getDurableNonceAccount;
 
 export const getAddressLookupTable = <
   const A extends MaybeArray<Address>,
@@ -231,8 +252,8 @@ export interface BoundClient<KS extends KindWithAtomic | undefined = undefined> 
   sendTransaction: (wireTx: Base64EncodedWireTransaction) => Promise<Signature>;
 }
 
-export const bindClient = <
-  const KS extends KindWithAtomic | undefined = undefined,
+const _bindClient = <
+  const KS extends KindWithAtomic | undefined,
 >(client: Client, ...solKind: OptionalArg<KS>): BoundClient<KS> => ({
   getAccountInfo:
                  addressEs     => getAccountInfo(client, addressEs, ...solKind),
@@ -261,3 +282,4 @@ export const bindClient = <
   sendTransaction:
                  wireTx        => sendTransaction(client, wireTx),
 });
+export const bindClient: typeof _bindClient<undefined> & typeof _bindClient = _bindClient;

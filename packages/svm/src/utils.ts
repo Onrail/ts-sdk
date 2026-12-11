@@ -134,14 +134,17 @@ export const anchorEmitCpiDiscriminator = discriminatorOf("anchor", "event").rev
 //the standard rent parameters, unchanged since genesis: 3480 lamports per byte-year, exemption
 //  at two years, 128 bytes of per-account overhead. A cluster with other parameters wants the
 //  RPC's getMinimumBalanceForRentExemption instead
-export const minimumBalanceForRentExemption = <
-  const KS extends KindWithAtomic | undefined = undefined,
+const _minimumBalanceForRentExemption = <
+  const KS extends KindWithAtomic | undefined,
 >(size: number, ...solKind: OptionalArg<KS>): LamportsType<KS> => {
   if (!Number.isSafeInteger(size) || size < 0)
     throw new Error(`account size must be a non-negative integer, got ${size}`);
 
   return fromAtomicIfKind(BigInt(emptyAccountSize + size) * lamportsPerByte, ...solKind) as any;
 };
+export const minimumBalanceForRentExemption:
+  & typeof _minimumBalanceForRentExemption<undefined>
+  & typeof _minimumBalanceForRentExemption = _minimumBalanceForRentExemption;
 
 // ----
 

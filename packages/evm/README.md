@@ -265,7 +265,7 @@ The pieces a spec is made of are exported too:
 | `paramsItem(params)` | the encoding of the params, a `ParamsItem<P>` |
 | `callItem(name, params)` | the calldata, selector first, a `CallItem<P>` |
 | `signatureOf(name, params)` | the signature string a spec derives; `sigNameOf` / `SigNameOf<S>` read the name back |
-| `ContractMethods<S>`, `ContractCall<R>` | the interface `contractFromSpec` generates, and what its methods return |
+| `ContractSpec`, `ContractMethods<S>`, `ContractCall<R>` | a spec, a tuple of rows; the interface `contractFromSpec` generates for it; and what its methods return |
 | `SigVariant<N, P>`, `SigVariants` | a variant, a `[name, params]` pair, and a non-empty tuple of them |
 | `ParsedEvent<V>`, `ParsedError<V>`, `ParsedCall<S>` | what the parsers yield |
 | `sigSwitchItem(idSize, tag)` | the codec the error and call parsers run on, keyed by the leading bytes of a signature's hash (4 for both); the factory it returns is a `SigSwitcher`, making a `SigSwitchItem` that derives a `SigSwitchValue` |

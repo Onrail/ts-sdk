@@ -473,9 +473,14 @@ const toMapping = (
 export const mappingRows = <const M extends MappingEntries>(mappingEntries: M): MappingRows<M> =>
   cartesianRightRecursive(mappingEntries);
 
+export function constMap<const M extends MappingEntries>(mappingEntries: M): ConstMap<M>;
 export function constMap<
   const M extends MappingEntries,
-  const S extends ShapeLike | undefined = undefined,
+  const S extends ShapeLike,
+>(mappingEntries: M, shape: S): ConstMap<M, S>;
+export function constMap<
+  const M extends MappingEntries,
+  const S extends ShapeLike | undefined,
 >(mappingEntries: M, shape?: S): ConstMap<M, S> {
   const toConstMap = (root: KeyColumnMap, depth: number): ConstMap<M, S> => {
     const get = getters[depth - 1]!(root);

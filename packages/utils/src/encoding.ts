@@ -1,4 +1,5 @@
 import type { RoUint8Array, If } from "./typing.js";
+import type { OptionalArg } from "./optionalArg.js";
 
 type MaybePrefixed<P extends boolean> = If<P, `0x${string}`, string>;
 
@@ -19,7 +20,10 @@ export const hex = {
   decode: (input: string): Uint8Array =>
     Uint8Array.fromHex(hex.stripPrefix(input)),
 
-  encode: <P extends boolean = false>(input: RoUint8Array, prefix?: P): MaybePrefixed<P> => {
+  encode: <P extends boolean = false>(
+    input:       RoUint8Array,
+    ...[prefix]: OptionalArg<P>
+  ): MaybePrefixed<P> => {
     const result = input.toHex();
     return (prefix ? `0x${result}` : result) as MaybePrefixed<P>;
   },
@@ -77,7 +81,10 @@ export const bignum = {
     return BigInt("0x" + digits);
   },
 
-  toHex: <P extends boolean = false>(input: bigint, prefix?: P): MaybePrefixed<P> => {
+  toHex: <P extends boolean = false>(
+    input:       bigint,
+    ...[prefix]: OptionalArg<P>
+  ): MaybePrefixed<P> => {
     if (input < 0n)
       throw new Error(`Can't hex encode negative value: ${input}`);
 

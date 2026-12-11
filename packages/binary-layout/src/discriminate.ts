@@ -13,9 +13,14 @@ type LayoutIndex = number;
 export type Discriminator<B extends boolean = false> =
   (encoded: RoUint8Array) => If<B, RoArray<LayoutIndex>, LayoutIndex | null>;
 
-export function buildDiscriminator<B extends boolean = false>(
+export function buildDiscriminator(layouts: RoArray<Layout>): Discriminator;
+export function buildDiscriminator<B extends boolean>(
+  layouts:        RoArray<Layout>,
+  allowAmbiguous: B,
+): Discriminator<B>;
+export function buildDiscriminator<B extends boolean>(
   layouts:         RoArray<Layout>,
-  allowAmbiguous?: B
+  allowAmbiguous?: B,
 ): Discriminator<B> {
   const [distinguishable, discriminator] = internalBuildDiscriminator(layouts);
   if (!distinguishable && !allowAmbiguous)
@@ -48,7 +53,12 @@ export type Deserializer<L extends RoArray<Layout>, B extends boolean = false> =
 //`allMatches` flips the posture for data whose identity is the very question - where
 //  committing to the first fit would be false confidence: every candidate is tried and all
 //  successful parses are returned.
-export function buildDeserializer<const L extends RoArray<Layout>, B extends boolean = false>(
+export function buildDeserializer<const L extends RoArray<Layout>>(layouts: L): Deserializer<L>;
+export function buildDeserializer<const L extends RoArray<Layout>, B extends boolean>(
+  layouts:    L,
+  allMatches: B,
+): Deserializer<L, B>;
+export function buildDeserializer<const L extends RoArray<Layout>, B extends boolean>(
   layouts:     L,
   allMatches?: B,
 ): Deserializer<L, B> {

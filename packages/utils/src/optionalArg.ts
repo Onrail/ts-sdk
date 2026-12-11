@@ -5,6 +5,31 @@ import type { RoArray } from "./typing.js";
 //  result computed from T claims X even when undefined came in; `[T]` has nothing to absorb it,
 //  so T takes the undefined, or rejects it where its constraint does. Rest is the arguments after
 //  it, so trailing optionals nest: OptionalArg<A, OptionalArg<B>>
+//T gets no default where tsc can infer T from the type a call's result is expected to have (a
+//  variable's annotation, a declared return type). tsc uses a default only when it has nothing
+//  to infer T from (by design, TS#56108), and without the argument it infers T from that type:
+//    const f = <T extends X | undefined = undefined>(...x: OptionalArg<T>): R<T> => …;
+//    const r: R<X> = f(); //no error: T = X, although nothing was passed
+//  So the function is declared without a default and exported as an overload list (an
+//  intersection of function types is one). Its first signature has no T, and a call without
+//  the argument resolves to it:
+//    const _f = <T extends X | undefined>(...x: OptionalArg<T>): R<T> => …;
+//    export const f: typeof _f<undefined> & typeof _f = _f;
+//    const r: R<X> = f(); //error: f() is an R<undefined>
+//  For an options record, where a missing argument means `{}`, the first signature is written
+//  by hand. `typeof _f<{}>` would accept any record held in a variable, since every record is
+//  assignable to `{}`, and return `R<{}>` for it:
+//    export const f: (() => R<{}>) & typeof _f = _f;
+//  A function with two optional arguments, `...x: OptionalArg<T, OptionalArg<U>>`, has three
+//  signatures: for neither argument, for the first alone, and for both. The middle one takes
+//  the first argument as `...x: OptionalArg<T>` and not as `x: T`, because a caller that
+//  forwards its own optional argument writes `g(...x)`, and a spread OptionalArg does not match
+//  a plain parameter. The call would then resolve to the last signature, where tsc has nothing
+//  to infer U from and takes U's constraint:
+//    export const g:
+//      & typeof _g<undefined, undefined>
+//      & (<T extends X | undefined>(...x: OptionalArg<T>) => ReturnType<typeof _g<T, undefined>>)
+//      & typeof _g = _g;
 export type OptionalArg<T, Rest extends RoArray = []> = [T, ...Rest] | [];
 
 //the argument as its type parameter - forwarding the rest whole (`...x`) needs neither. A

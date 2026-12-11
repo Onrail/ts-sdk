@@ -28,7 +28,7 @@ export function deserialize<const L extends Layout, B extends boolean>(
   bytes:      RoUint8Array,
   consumeAll: B,
 ): DeserializeReturn<L, B>;
-export function deserialize<const L extends Layout, B extends boolean = true>(
+export function deserialize<const L extends Layout, B extends boolean>(
   layout:      L,
   bytes:       RoUint8Array,
   consumeAll?: B,

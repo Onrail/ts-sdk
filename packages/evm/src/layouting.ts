@@ -117,9 +117,11 @@ export const paddedFields = <const S extends Struct>(layout: S): PaddedFields<S>
 export const uint256Item = { binary: "uint", size: wordSize } as const;
 
 //an amount on a word; narrower amounts are `amountItem(size, kind)` as anywhere else
-export const evmAmountItem =
-  <const K extends KindWithAtomic | undefined = undefined>(...kind: OptionalArg<K>) =>
+const _evmAmountItem =
+  <const K extends KindWithAtomic | undefined>(...kind: OptionalArg<K>) =>
     amountItem(wordSize, ...kind);
+export const evmAmountItem:
+  typeof _evmAmountItem<undefined> & typeof _evmAmountItem = _evmAmountItem;
 
 //a maxed out deadline is the "never expires" idiom (EIP-2612, EIP-3009), and anything else out
 //  that far is not an intended instant either, so the whole high end resolves to the same sentinel;

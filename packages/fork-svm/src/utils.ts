@@ -29,7 +29,7 @@ export const assertTxSuccess = async (txResult: Promise<TransactionMetadata>) =>
   }
 };
 
-export const createCurried = <const KS extends KindWithAtomic | undefined = undefined>(
+const _createCurried = <const KS extends KindWithAtomic | undefined>(
   forkSvm: ForkSvm,
   ...args: OptionalArg<KS>
 ) => {
@@ -50,14 +50,20 @@ export const createCurried = <const KS extends KindWithAtomic | undefined = unde
       b => mapTo(b)(v => v ?? fromAtomicIfKind(0n, ...args))
     ) as Promise<MapArrayness<A, LamportsType<KS>>>;
 
-  const getTokenBalance =
-    <const KT extends KindWithAtomic | undefined = undefined>(
+  const _getTokenBalance =
+    <const KT extends KindWithAtomic | undefined>(
       ...tokenKind: OptionalArg<KT>
     ) =>
       <const A extends MaybeArray<Address>>(tokenAccs: A) =>
         client.getTokenBalance(...tokenKind)(tokenAccs).then(
           b => mapTo(b)(v => v ?? fromAtomicIfKind(0n, ...tokenKind))
         ) as Promise<MapArrayness<A, AmountOrAtomic<KT>>>;
+  //the signature without a kind is written out: a declaration prints the instantiation of a
+  //  local, `typeof _getTokenBalance<undefined>`, as `any`
+  const getTokenBalance = _getTokenBalance as
+    & (() => <const A extends MaybeArray<Address>>(tokenAccs: A) =>
+        Promise<MapArrayness<A, bigint>>)
+    & typeof _getTokenBalance;
 
   const createAccount = (
     address:   Address,
@@ -248,4 +254,6 @@ export const createCurried = <const KS extends KindWithAtomic | undefined = unde
     createAndSendTx,
   };
 };
+export const createCurried:
+  typeof _createCurried<undefined> & typeof _createCurried = _createCurried;
 

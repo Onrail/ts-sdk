@@ -37,7 +37,7 @@ type Timestamp<M> = Date | M;
 export type TimestampConversion<O extends TimestampConversionOpts> =
   Conversion<NumSizeToPrimitive<SizeOf<O>>, Timestamp<SentinelOf<O>>>;
 
-export const timestampConversion = <const O extends TimestampConversionOpts = {}>(
+const _timestampConversion = <const O extends TimestampConversionOpts>(
   ...[opts]: OptionalArg<O>
 ): TimestampConversion<O> => {
   type Raw   = NumSizeToPrimitive<SizeOf<O>>;
@@ -129,6 +129,8 @@ export const timestampConversion = <const O extends TimestampConversionOpts = {}
     [ceiling, dateHi],
   );
 };
+export const timestampConversion:
+  (() => TimestampConversion<{}>) & typeof _timestampConversion = _timestampConversion;
 
 //endianness is spread in only when given, matching every other item factory: a materialized
 //  default is a claim the caller never made, and inside a packed word - where a byte-sized item
@@ -139,7 +141,7 @@ export type TimestampItem<O extends TimestampOpts> = {
   readonly custom: TimestampConversion<Omit<O, "endianness">>,
 } & OmitUndefined<{ readonly endianness: GetOpt<O, "endianness"> }>;
 
-export const timestampItem = <const O extends TimestampOpts = {}>(
+const _timestampItem = <const O extends TimestampOpts>(
   ...[opts]: OptionalArg<O>
 ): TimestampItem<O> => {
   const { endianness, ...convOpts } = opts ?? {};
@@ -150,3 +152,4 @@ export const timestampItem = <const O extends TimestampOpts = {}>(
     ...omitUndefined({ endianness }),
   } as any;
 };
+export const timestampItem: (() => TimestampItem<{}>) & typeof _timestampItem = _timestampItem;

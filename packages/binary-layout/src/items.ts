@@ -724,15 +724,18 @@ const convertedOption = <
   },
 });
 
-export const optionItem = <
+const _optionItem = <
   const T extends CustomizableBytes,
-  const O extends NumberSize | TagOpts = {},
+  const O extends NumberSize | TagOpts,
 >(someValue: T, ...[tagSizeOrOpts]: OptionalArg<O>): OptionItem<T, O> =>
   convertedOption(someValue, {}, sizedCarrier<O, never>(tagSizeOrOpts).carrier as SlotUint<O>);
+export const optionItem:
+  & (<const T extends CustomizableBytes>(someValue: T) => OptionItem<T>)
+  & typeof _optionItem = _optionItem;
 
-export const defaultOptionItem = <
+const _defaultOptionItem = <
   const T extends CustomizableBytes,
-  const O extends NumberSize | DefaultOptionOpts = {},
+  const O extends NumberSize | DefaultOptionOpts,
 >(
   someValue:          T,
   defaultValue:       OptionValue<T>,
@@ -750,6 +753,10 @@ export const defaultOptionItem = <
     tag as SlotUint<O>,
   );
 };
+export const defaultOptionItem:
+  & (<const T extends CustomizableBytes>(someValue: T, defaultValue: OptionValue<T>) =>
+      DefaultOptionItem<T>)
+  & typeof _defaultOptionItem = _defaultOptionItem;
 
 // ---- brand ----
 

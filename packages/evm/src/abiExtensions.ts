@@ -26,8 +26,11 @@ export type AbiAmount<
 //    const wad = abiAmount("uint256");               //S = 32, the default
 //    abiFunction("f", { wad: abiAmount("uint256") }); //S = number
 export function abiAmount<
+  T extends string,
+>(type: T): AbiAmount<T, undefined, typeof wordSize>;
+export function abiAmount<
         T extends string,
-  const K extends KindWithAtomic | undefined = undefined,
+  const K extends KindWithAtomic | undefined,
 >(type: T, ...kind: OptionalArg<K>): AbiAmount<T, K, typeof wordSize>;
 export function abiAmount<
         T extends string,

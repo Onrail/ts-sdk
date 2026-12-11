@@ -1,6 +1,7 @@
 import type { RoPair, RoTuple, RoArray, RoUint8Array,
               HeadTail, Extends, AnyExtend, Not, And, If,
               ExactKeys, IsInteger, IsSigned, IsFixedTuple, AsFixedTuple } from "./typing.js";
+import type { OptionalArg } from "./optionalArg.js";
 
 export function isArray<T>(val: T | RoArray<T>): val is RoArray<T>;
 export function isArray<T>(val: T): val is Extract<T, RoArray>;
@@ -305,7 +306,7 @@ export const filterIndexes = <
   const T extends RoArray,
   const I extends MaybeArray<number>,
   const E extends boolean = false,
->(arr: T, indexes: I, exclude?: E) => {
+>(arr: T, indexes: I, ...[exclude]: OptionalArg<E>) => {
   const indexSet = new Set(isArray(indexes) ? indexes : [indexes]);
   return arr.filter((_, i) =>
     indexSet.has(i) !== (exclude ?? false)

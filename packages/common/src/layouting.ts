@@ -52,6 +52,7 @@ type NumTransformFuncUnion<S extends number, R> =
 //  whatever its conversion returns, which is not read as a kind however it looks
 export type AmountItem<S extends number, K extends Kind | undefined = undefined> =
   K extends Kind ? CustomUintItem<S, Amount<K>> : PlainUintItem<S>;
+export function amountItem<S extends number>(size: S): AmountItem<S>;
 //a present kind yields the CustomUintItem directly rather than through AmountItem: at an open K
 //  the conditional stays deferred, and so does the DeriveType of every layout holding the item,
 //  where the direct form derives Amount<K>
@@ -61,7 +62,7 @@ export function amountItem<S extends number, const K extends KindWithAtomic>(
 ): CustomUintItem<S, Amount<K>>;
 export function amountItem<
         S extends number,
-  const K extends KindWithAtomic | undefined = undefined,
+  const K extends KindWithAtomic | undefined,
 >(size:      S,
   ...[kind]: OptionalArg<K>
 ): AmountItem<S, K>;

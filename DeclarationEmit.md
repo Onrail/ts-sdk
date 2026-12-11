@@ -325,20 +325,23 @@ Nothing infers `any` here. `ReturnType<T>` is `T extends (...args: any) => infer
 That is why EVM's `erc20` annotates its return with the spec at its own kind:
 
 ```typescript
-export const erc20 = <const K extends KindWithAtomic | undefined = undefined>(
+const _erc20 = <const K extends KindWithAtomic | undefined>(
   contract: Address,
   ...kind:  OptionalArg<K>
 ): ContractMethods<ReturnType<typeof erc20Spec<K>>> =>
   contractFromSpec(contract, erc20Spec(...kind));
+export const erc20: typeof _erc20<undefined> & typeof _erc20 = _erc20;
 ```
 
-`erc20Spec` defaults its kind to `undefined`, but the bare form is not the spec without a kind:
+The export's type has nothing to do with declaration size: the intersection gives the call without a kind a signature of its own (the comment at `OptionalArg` in [packages/utils/src/optionalArg.ts](./packages/utils/src/optionalArg.ts) says why), and it prints as written, over a `declare const _erc20`.
+
+`erc20Spec()` is the spec without a kind, but this is not:
 
 ```typescript
 ReturnType<typeof erc20Spec>
 ```
 
-It is the spec at the constraint, `KindWithAtomic | undefined`, in which every amount is the union of a plain integer and an `Amount` of any kind.
+It reads the last of `erc20Spec`'s signatures, the generic one, at its constraint, `KindWithAtomic | undefined`, in which every amount is the union of a plain integer and an `Amount` of any kind.
 
 The general rule is:
 
@@ -557,13 +560,11 @@ The problem appears when the result contains unresolved machinery indexed by the
 fork-svm's `createCurried` extends svm's `bindClient` toolkit and returns its helpers in an inferred object literal:
 
 ```typescript
-export const createCurried = <
-  const SOL extends KindWithAtomic | undefined = undefined
->(
+const _createCurried = <const KS extends KindWithAtomic | undefined>(
   forkSvm: ForkSvm,
-  solKind?: SOL,
+  ...args: OptionalArg<KS>
 ) => {
-  const client = bindClient(forkSvm.createForkRpc(), solKind);
+  const client = bindClient(forkSvm.createForkRpc(), ...args);
   // ...
 
   return {
@@ -572,22 +573,24 @@ export const createCurried = <
     // ...
   };
 };
+export const createCurried:
+  typeof _createCurried<undefined> & typeof _createCurried = _createCurried;
 ```
 
-`client` is annotated: `bindClient` returns the `BoundClient<SOL>` interface. That annotation does not reach `createCurried`'s declaration. The spread copies members, and each arrives as its own checker type.
+`client` is annotated: `bindClient` returns the `BoundClient<KS>` interface. That annotation does not reach `createCurried`'s declaration. The spread copies members, and each arrives as its own checker type.
 
-Declared inline in the interface, `getTokenAccount` mentions the open `SOL` through:
+Declared inline in the interface, `getTokenAccount` mentions the open `KS` through:
 
 ```typescript
-TokenAccount<KT, SOL>
+TokenAccount<KT, KS>
 ```
 
-Left like that, it expands inside the emitted return object of `createCurried`, and so does `getDurableNonceAccount` through `DurableNonceAccount<SOL>`: the two members take the file from about 5 KB to 74 KB.
+Left like that, it expands inside the emitted return object of `createCurried`, and so does `getDurableNonceAccount` through `DurableNonceAccount<KS>`: the two members take the file from about 5 KB to 74 KB.
 
 A plausible fix is to annotate a local with a mechanically derived type:
 
 ```typescript
-const getTokenAccount: BoundClient<SOL>["getTokenAccount"] =
+const getTokenAccount: BoundClient<KS>["getTokenAccount"] =
   client.getTokenAccount;
 ```
 
@@ -597,14 +600,14 @@ The annotation belongs to a local declaration which is not itself emitted.
 
 When TypeScript infers the return object of `createCurried`, it does not move the local's annotation syntax into that object. It moves the local's checker type.
 
-Producing the checker type for the indexed access resolves it. At the open `SOL`, that resolution partially evaluates the `TokenAccount<KT, SOL>` machinery and leaves an anonymous function type.
+Producing the checker type for the indexed access resolves it. At the open `KS`, that resolution partially evaluates the `TokenAccount<KT, KS>` machinery and leaves an anonymous function type.
 
 The outer export therefore still sees structure, not the annotation node:
 
 ```text
 local source declaration
 
-const getTokenAccount: BoundClient<SOL>["getTokenAccount"] = ...
+const getTokenAccount: BoundClient<KS>["getTokenAccount"] = ...
                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
                        syntax lives here
 
@@ -616,7 +619,7 @@ return { getTokenAccount }
          only the resolved checker type arrives here
 ```
 
-`getMint` emits cleanly without help because its type does not depend on `SOL`. Its existing alias instantiation is never forced through the same open generic computation, so the useful name survives.
+`getMint` emits cleanly without help because its type does not depend on `KS`. Its existing alias instantiation is never forced through the same open generic computation, so the useful name survives.
 
 The two members look similar in source. Their checker types reach the export boundary in different states.
 
@@ -625,12 +628,12 @@ The two members look similar in source. Their checker types reach the export bou
 The working fix is a named function-type alias, which the interface uses for the member:
 
 ```typescript
+export type AccountGetter<T> =
+  <const A extends MaybeArray<Address>>(addressEs: A) => Promise<MapArrayness<A, T | undefined>>;
+
 export type GetTokenAccount<KS extends KindWithAtomic | undefined> =
-  <const KT extends KindWithAtomic | undefined = undefined>(tokenKind?: KT) =>
-    <const A extends MaybeArray<Address>>(tokenAccs: A) =>
-      Promise<
-        MapArrayness<A, TokenAccount<KT, KS> | undefined>
-      >;
+  <const KT extends KindWithAtomic | undefined = undefined>(...tokenKind: OptionalArg<KT>) =>
+    AccountGetter<TokenAccount<KT, KS>>;
 
 export interface BoundClient<KS extends KindWithAtomic | undefined = undefined> {
   // ...
@@ -638,12 +641,12 @@ export interface BoundClient<KS extends KindWithAtomic | undefined = undefined> 
 }
 ```
 
-`GetTokenAccount<SOL>` creates a named function-object type directly. There is no surrounding operation that must first be resolved to discover the function.
+`GetTokenAccount<KS>` creates a named function-object type directly. There is no surrounding operation that must first be resolved to discover the function.
 
 That alias-bearing type flows through the spread into the inferred return object, and the emitted member is:
 
 ```typescript
-getTokenAccount: GetTokenAccount<SOL>;
+getTokenAccount: GetTokenAccount<KS>;
 ```
 
 The difference is not that one annotation is more accurate.
@@ -653,14 +656,14 @@ Both annotations describe the same callable behavior.
 The difference is what remains after the annotation has been converted into a checker type:
 
 ```text
-BoundClient<SOL>["getTokenAccount"]
+BoundClient<KS>["getTokenAccount"]
         |
         | indexed access resolves
         v
 anonymous function type
 
 
-GetTokenAccount<SOL>
+GetTokenAccount<KS>
         |
         | alias names the function object itself
         v
@@ -712,17 +715,14 @@ It is the operational taxonomy needed for the declaration shapes in this package
 `lamportsItem` chooses between a kind-aware amount item and Solana Kit's bare `Lamports` item:
 
 ```typescript
-export type LamportsItem<
-  K extends KindWithAtomic | undefined
-> =
-  K extends KindWithAtomic
-  ? ReturnType<typeof svmAmountItem<K>>
-  : typeof kitLamportsItem;
+export type LamportsItem<KS extends KindWithAtomic | undefined> =
+  KS extends KindWithAtomic ? ReturnType<typeof svmAmountItem<KS>> : typeof kitLamportsItem;
 
-export const lamportsItem = <
-  const K extends KindWithAtomic | undefined = undefined
->(kind?: K): LamportsItem<K> =>
-  (kind ? svmAmountItem(kind) : kitLamportsItem) as any;
+const _lamportsItem = <
+  const KS extends KindWithAtomic | undefined,
+>(...[solKind]: OptionalArg<KS>): LamportsItem<KS> =>
+  (solKind ? svmAmountItem(solKind) : kitLamportsItem) as any;
+export const lamportsItem: typeof _lamportsItem<undefined> & typeof _lamportsItem = _lamportsItem;
 ```
 
 Before the conditional was named, the function used an equivalent inline return annotation.
@@ -734,33 +734,33 @@ Naming it reduced that file from 32.5 KB to 21.6 KB.
 The name survived in uses such as:
 
 ```typescript
-LamportsItem<K>
+LamportsItem<KS>
 ```
 
 and:
 
 ```typescript
-DeriveType<LamportsItem<K>>
+DeriveType<LamportsItem<KS>>
 ```
 
-because those embedding sites were themselves generic in `K`.
+because those embedding sites were themselves generic in `KS`.
 
 The conditional still contained an unanswered question:
 
 ```typescript
-K extends KindWithAtomic ? ... : ...
+KS extends KindWithAtomic ? ... : ...
 ```
 
 The alias name was attached to that unresolved box.
 
-Once TypeScript knows a concrete `K`, the question can be answered. The conditional is replaced by its selected branch, and the box carrying the alias name is gone.
+Once TypeScript knows a concrete `KS`, the question can be answered. The conditional is replaced by its selected branch, and the box carrying the alias name is gone.
 
 Conceptually:
 
 ```text
-LamportsItem<K>
+LamportsItem<KS>
       |
-      | K is still open
+      | KS is still open
       v
 named conditional remains
 
@@ -805,7 +805,7 @@ In the measured `defaultOptionItem` experiment, an implementation/forwarder spli
 
 The important distinction is not simply “conditional types are bad.”
 
-`LamportsItem<K>` works while its condition genuinely depends on an unresolved `K`.
+`LamportsItem<KS>` works while its condition genuinely depends on an unresolved `KS`.
 
 `ReturnType<typeof impl<L>>` does not work as a traveling name because its outer condition is decidable even while `L` remains open.
 
@@ -831,7 +831,7 @@ There is no outer question which must be answered before the object exists.
 The name therefore survived both open and concrete embeddings:
 
 ```typescript
-DefaultOptionItem<LamportsItem<K>>
+DefaultOptionItem<LamportsItem<KS>>
 DefaultOptionItem<AddressItem>
 ```
 
@@ -881,25 +881,27 @@ export type Conversion<
 
 The interface was not what did the work. Rebuilding this repository with the interface and with this alias emits byte-identical declarations for every package, the declaration line aside. What did the work is that either spelling creates an object type that carries the name `Conversion`, where the `Readonly<...>` body created one that carried `Readonly`'s. The alias is used because it is the default the "Alias or interface" section arrives at.
 
-The same failure in a smaller alias:
+The same failure in a smaller alias, EVM's `QueryCall` as it then was:
 
 ```typescript
 type QueryCall<D> = Readonly<{ to: Address; data: D; allowFailure?: boolean }>;
 ```
 
-Every embedding prints:
+Every embedding printed:
 
 ```typescript
 Readonly<{ to: Address; data: X; allowFailure?: boolean }>
 ```
 
-At a concrete `D` this is only a legibility loss. At an open `D` it is the caching loss described above, paid at every embedding.
+At a concrete `D` this was only a legibility loss. At an open `D` it was the caching loss described above, paid at every embedding.
 
-The same alias with the modifier on its members is an object-type alias in the sense of the taxonomy, and prints as `QueryCall<X>`:
+The same alias with the modifier on its members is an object-type alias in the sense of the taxonomy, and printed as `QueryCall<X>`:
 
 ```typescript
 type QueryCall<D> = { readonly to: Address; readonly data: D; readonly allowFailure?: boolean };
 ```
+
+Today's `QueryCall` has other members, spelled the same way.
 
 Nineteen aliases across the packages had the `Readonly<...>` spelling, eleven of them generic. `Kind` was one, which is why it printed as `Readonly<{ name: string; units: KindUnits<string>; standard: ...; systems: ... }>` in every consumer diagnostic.
 
@@ -907,7 +909,7 @@ The payoff is confined to the generic ones. An alias without parameters has no o
 
 Two variants of the generic body need a different spelling:
 
-* `Readonly<Alias<...>>`, where the argument is itself named, becomes a mapped type written out over that argument. Either bind the argument once, `Merge<...> extends infer M ? { readonly [K in keyof M]: M[K] } : never` (`SetProperty`), or give it an alias of its own and mention it twice, `{ readonly [K in keyof CustomizableBytesMerged<B, P>]: CustomizableBytesMerged<B, P>[K] }` (`CustomizableBytesReturn`). The bound form is shorter but is a conditional, deferred at open parameters; the twice-mentioned form is required where an implementation casts to the alias, since a deferred conditional cannot be compared at the cast site.
+* `Readonly<Alias<...>>`, where the argument is itself named, becomes a mapped type written out over that argument. Either bind the argument once, `Merge<...> extends infer M ? { readonly [K in keyof M]: M[K] } : never` (`SetProperty`), or give it an alias of its own and mention it twice, `{ readonly [K in keyof CustomizableBytesMerged<B, P>]: CustomizableBytesMerged<B, P>[K] }` (the body of `CustomizableBytesReturn`). The bound form is shorter but is a conditional, deferred at open parameters.
 * `Readonly<Tuple>` becomes a `readonly` tuple type directly: `RoNeTuple<T>` is `readonly [T, ...T[]]`, `RoTupleOfLength<T, L>` rebuilds its tuple under `readonly [...R]`.
 
 The failure has a sharper form when the alias carries a symbol-keyed phantom member. Expanded, the key must be spelled, and a consumer's declaration cannot spell a symbol it cannot import: `TS4023 ... cannot be named`, in the consumer's build, fixable only upstream. EVM's `AbiType` carries its value type in a phantom member, and this failure is the reason that member is a string-keyed optional one, `__V`, instead of a symbol-keyed brand.
@@ -1052,7 +1054,7 @@ It is useful specifically when a factory's inferred object return is large and w
 
 It should not replace a small meaningful public interface which is easier to write directly.
 
-binary-layout's option items are the second case. Their switch is small and fixed, so `OptionSwitch` spells it as an object alias, the private `convertedOption` is annotated with it, and the public names are interfaces composed by heritage clauses over it: `OptionItem<T, O>` and `DefaultOptionItem<T, O>`, and in svm `COptionItem<L> extends DefaultOptionItem<L, typeof cOptionOpts>`, which is what every account layout prints.
+binary-layout's option items are the second case. Their switch is small and fixed, so `OptionSwitch` spells it as an object alias, `ConvertedOption` intersects it with the conversion, the private `convertedOption` is annotated with that, and the public names are interfaces composed by heritage clauses over it: `OptionItem<T, O>` and `DefaultOptionItem<T, O>`, and in svm `COptionItem<L> extends DefaultOptionItem<L, typeof cOptionOpts>`, which is what svm's mint and token account layouts print.
 
 The same technique gives a plain value an interface name: `interface X extends Identity<typeof x> {}`, where `Identity<T> = T` supplies the type reference a heritage clause needs in place of the bare type query. Step 7 uses it for `addressItem`, and the kinds in `common/units.ts` are declared the same way.
 
@@ -1179,7 +1181,7 @@ Fix the repeated layer that actually reaches the declarations.
 
 The amount items are the one identified case whose type names do not survive. A kind-carrying `amountItem` returns `CustomUintItem<S, Amount<K>>` and an optional-kind one the `AmountItem` conditional over it; both resolve at every embedding, so what prints is the resolved branch.
 
-The generic item factories (`uintItem`, `bytesItem`, …) have no item alias to lose. Their own declarations spell `Merge`'s body, but every call resolves it, so it never reaches a declaration that embeds their items.
+The generic item factories (`uintItem`, `bytesItem`, …) have no item alias to lose. Their own declarations print `Merge` by name, and every call resolves it to the item's members, which is what a declaration that embeds their items prints.
 
 Before `Conversion` became an object alias (Step 5), that branch carried the conversion pair spelled out: in the contract SDK declarations, 752 times. Today the conversion prints by name, and what repeats is only a two-member envelope:
 
@@ -1282,9 +1284,7 @@ The surfaced type is extracted through:
 
 ```typescript
 type CustomToType<I> =
-  Get<I, "custom"> extends Conversion<infer _From, infer To>
-  ? To
-  : never;
+  Exclude<Get<I, "custom">, undefined> extends Conversion<infer _From, infer To> ? To : never;
 ```
 
 The arms of `NumConversion` use the default surfaced parameter, `Existential`, which is `any` under a name that says why it is there: a parameter no caller is meant to pin, admitting every instantiation of an invariant type.
@@ -1325,7 +1325,7 @@ Source review cannot reliably catch these failures.
 
 The repository therefore checks the artifacts consumers actually receive.
 
-[scripts/check-dist-types.mjs](./scripts/check-dist-types.mjs) inspects every package's `dist` along four axes.
+[scripts/check-dist-types.mjs](./scripts/check-dist-types.mjs) inspects every package's `dist`.
 
 ## Maximum line width
 
@@ -1341,8 +1341,8 @@ characters.
 
 Legitimate long declarations remain well below this threshold:
 
-* SVM's deliberately long `allAddresses` literal was approximately 3000 characters;
-* binary-layout's `SetItemEndianness` conditional was approximately 957.
+* SVM's deliberately long `allAddresses` literal is 3000 characters;
+* binary-layout's `SetItemEndianness` conditional is about 900.
 
 The ceiling is intended to catch explosions, not enforce formatting aesthetics.
 
@@ -1421,11 +1421,26 @@ A type with no spelling of its own needs one invented for it. For a key-remappin
 
 and substitutes it everywhere except the `as` clause, where the literal survives. `K` ranges over `T_1`'s keys, which the checker cannot prove are the literal's, so the declaration fails with TS2536. Inside the checker both are one object, which is why the source compiled.
 
-A key filter that must survive inference is therefore spelled as `Pick` over a computed key union, never as an `as` clause: `OmitUndefined` is built that way, so `timestampItem` can leave its return over it to inference.
+A key filter that must survive inference is therefore spelled as `Pick` over a computed key union, never as an `as` clause. `OmitUndefined` is built that way.
 
 The builds set `skipLibCheck: true`, so their own compilation never reads the emitted files. A consumer on TypeScript's default of `false` reads all of them, and fails on import whether or not it uses the export.
 
 The guard type-checks every `dist` with [tsconfig.dist.json](./tsconfig.dist.json): the base configuration with lib checks on and `DOM` added, since kit's and ox's declarations name WebCrypto and WebAuthn globals.
+
+## Elided types
+
+A type tsc gives up printing comes out as `/*elided*/ any`. The declaration is valid, so nothing fails: the export is `any` for every consumer, while the package's own tests, which read the source, still see the type.
+
+The case met is a function inside fork-svm's `createCurried` whose type named an instantiation of a local:
+
+```typescript
+const getTokenBalance:
+  typeof _getTokenBalance<undefined> & typeof _getTokenBalance = _getTokenBalance;
+```
+
+`createCurried`'s declaration had the member as `/*elided*/ any & (<const KT ...>(...) => ...)`. `typeof _getTokenBalance` alone prints, as the function type written out. The instantiation of a local does not, and neither does `ReturnType<typeof _getTokenBalance<undefined>>`, whose argument is elided the same way. The signature is written out by hand there.
+
+The guard rejects a declaration that contains `/*elided*/`.
 
 ## Ratcheting known debt
 

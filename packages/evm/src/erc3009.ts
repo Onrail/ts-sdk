@@ -15,7 +15,7 @@ const validAfter  = abiTimestamp;
 const validBefore = abiDeadline;
 const signature   = abiSignature;
 
-export const erc3009Spec = <const K extends KindWithAtomic | undefined = undefined>(
+const _erc3009Spec = <const K extends KindWithAtomic | undefined>(
   ...kind: OptionalArg<K>
 ) => {
   const value = abiAmount("uint256", ...kind);
@@ -32,12 +32,14 @@ export const erc3009Spec = <const K extends KindWithAtomic | undefined = undefin
     abiFunction("cancelAuthorization", { authorizer: "address", nonce, signature }),
   ] as const;
 };
+export const erc3009Spec: typeof _erc3009Spec<undefined> & typeof _erc3009Spec = _erc3009Spec;
 
-export const erc3009 = <const K extends KindWithAtomic | undefined = undefined>(
+const _erc3009 = <const K extends KindWithAtomic | undefined>(
   contract: Address,
   ...kind:  OptionalArg<K>
 ): ContractMethods<ReturnType<typeof erc3009Spec<K>>> =>
   contractFromSpec(contract, erc3009Spec(...kind));
+export const erc3009: typeof _erc3009<undefined> & typeof _erc3009 = _erc3009;
 
 //the standard's events as `buildParseEvent` variants; its reverts are left to implementations
 const used = { authorizer: indexed("address"), nonce: indexed(nonce) } as const;

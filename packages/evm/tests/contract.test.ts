@@ -4,11 +4,13 @@ import type { Address, Hex } from "viem";
 import { encodeFunctionData, parseAbi } from "viem";
 import { hex } from "@onrail-xyz/utils";
 import { Amount, kind } from "@onrail-xyz/amount";
-import { wordSize, addressItem, uint256Item, selectorOf } from "../src/layouting.js";
+import { Usdc } from "@onrail-xyz/common";
+import { wordSize, addressItem, uint256Item, evmAmountItem, selectorOf } from "../src/layouting.js";
+import type { FuncSpec, FuncKey } from "../src/abi.js";
 import { abiType, abiFunction } from "../src/abi.js";
 import { abiAmount } from "../src/abiExtensions.js";
 import { type ContractCall, contractFromSpec, toViemTx } from "../src/contract.js";
-import { pinEq } from "./typeAssert.js";
+import { pinEq, typeOnly } from "./typeAssert.js";
 
 const to    = abiType("address", addressItem);
 const value = abiAmount("uint256");
@@ -37,6 +39,46 @@ const anyCalls: ContractCall[] =
 void anyCalls;
 type OutputOf<C> = C extends ContractCall<infer R> ? R : never;
 pinEq<OutputOf<ReturnType<typeof reader.balanceOf>>, typeof value>(true);
+
+//regression: `ContractMethods<A>` was assignable to `ContractMethods<B>` whenever B was assignable
+//  to A. An item with a conversion is assignable to the plain item, so a contract whose method
+//  returns bigints was accepted for one whose method returns amounts
+describe("ContractMethods", () => {
+  const plainSpec  = [abiFunction("supply", {}, evmAmountItem())    ] as const;
+  const kindedSpec = [abiFunction("supply", {}, evmAmountItem(Usdc))] as const;
+  const plain  = contractFromSpec(contract, plainSpec);
+  const kinded = contractFromSpec(contract, kindedSpec);
+
+  it("is of its own spec only", () => {
+    typeOnly(() => {
+      // @ts-expect-error - supply returns a bigint
+      const a: typeof kinded = plain;
+      // @ts-expect-error - and here an amount
+      const b: typeof plain = kinded;
+    });
+  });
+
+  //canary: the mapped type without `in out`. tsc measures S as contravariant, where the output
+  //  makes it invariant (the methods are not assignable, the contracts are); an error on
+  //  `accepted` means it no longer does and the annotation can go. Whether upstream counts this
+  //  as a bug is unknown: no issue found on 2026-12-10. The smallest case found:
+  //    type M<S extends readonly (readonly [string, unknown])[]> =
+  //      { [E in S[number] as E[0]]: () => E[1] };
+  //    const m: M<[["f", 1]]> = {} as M<[["f", number]]>; //no error
+  it("needs its variance stated", () => {
+    type Measured<S extends readonly FuncSpec[]> = {
+      readonly [E in S[number] as E extends FuncSpec<infer N> ? FuncKey<N> : never]:
+        E extends FuncSpec<any, any, infer R> ? () => ContractCall<R> : never;
+    };
+    const measured = plain as Measured<typeof plainSpec>;
+    const accepted: Measured<typeof kindedSpec> = measured;
+    typeOnly(() => {
+      // @ts-expect-error
+      const supply: Measured<typeof kindedSpec>["supply"] = measured.supply;
+    });
+    void accepted;
+  });
+});
 
 describe("contractFromSpec generated fields", () => {
   //the generated selector field led as `selector`, so a param of that name displaced it
