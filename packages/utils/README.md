@@ -74,7 +74,7 @@ All four map `Uint8Array` and `RoUint8Array` onto each other, and pass functions
 - `Primitive` – the seven JS primitive types; the mutability helpers test assignability to it, so a branded primitive (`string & Brand`) matches through its base
 - `Nullish` – `null | undefined`
 - `BaseObject` – extend this for interfaces meant to be augmented by declaration merging
-- `Existential` – "some type" for a type-parameter default (TypeScript has no native existentials); it is `any`, which admits every instantiation and guards nothing, and belongs *only* there — in any other position it is not an existential but a disguised `any`
+- `Existential` – "some type" in a type parameter's place, as its default or as an argument (TypeScript has no native existentials); it is `any`, which admits every instantiation and guards nothing, and belongs *only* there — in any other position it is not an existential but a disguised `any`
 - `StrRecord<T>` – `Record<string, T>`
 - `Opts<T>` – make all properties optional, readonly, and allow `undefined` (for options-bag params)
 - `OptionalArg<T, Rest?>` – `[T, ...Rest] | []`, for `...x: OptionalArg<T>`: an optional argument whose type parameter sees a passed `undefined` rather than losing it to the `?` of `x?: T`. Trailing optionals nest, `OptionalArg<A, OptionalArg<B>>`; `argOf(x)` is the argument as `T` and `restOf(x)` the arguments after it, for forwarding other than as a whole (`...x`). The SDK-wide [optional-argument convention](https://github.com/Onrail/ts-sdk#optional-arguments) says where and why

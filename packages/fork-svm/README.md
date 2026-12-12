@@ -69,7 +69,7 @@ The `@onrail-xyz/*` packages and the `@solana/*` libraries are peer dependencies
 
 ### Native binaries and supported platforms
 
-`fork-svm` does not ship or rebuild Onrail-maintained native binaries. It vendors LiteSVM's JavaScript loader and raw binding declarations so it can place its own readonly, `@solana/kit`-native wrapper directly over the bindings; the native binaries themselves come from [LiteSVM's official platform packages](https://github.com/LiteSVM/litesvm/blob/bee0fd29642ee1b6a2f16792d1827fcf91471287/crates/node-litesvm/package.json), declared as optional dependencies and pinned to the same LiteSVM version as that loader.
+`fork-svm` vendors LiteSVM's JavaScript loader and raw binding declarations so it can place its own readonly, `@solana/kit`-native wrapper directly over the bindings; the native binaries themselves come from [LiteSVM's official platform packages](https://github.com/LiteSVM/litesvm/blob/bee0fd29642ee1b6a2f16792d1827fcf91471287/crates/node-litesvm/package.json), declared as optional dependencies and pinned to the same LiteSVM version as that loader.
 
 The current package includes LiteSVM binaries for:
 
@@ -83,17 +83,21 @@ Windows is not currently supported. Use WSL on a supported Linux architecture.
 ## Quick Start
 
 ```typescript
+import { Sol, sol } from "@onrail-xyz/common";
 import { ForkSvm } from "@onrail-xyz/fork-svm";
 
+// The class of the forks that speak SOL as Amounts of the kind Sol
+const Fork = ForkSvm.withSolKind(Sol);
+
 // Create a network fork
-const fork = new ForkSvm("https://api.mainnet-beta.solana.com");
+const fork = new Fork("https://api.mainnet-beta.solana.com");
 
 // Or create an empty local SVM (no upstream)
-const localSvm = new ForkSvm();
+const localSvm = new Fork();
 
 // Fund a test wallet
 const wallet = address("...");
-await fork.airdrop(wallet, 10_000_000_000n); // 10 SOL - see utils below for nicer amount spec
+await fork.airdrop(wallet, sol(10));
 
 // Send transactions
 await fork.sendTransaction(tx).then(meta => {
@@ -110,11 +114,18 @@ const account = await fork.getAccount(someAddress);
 ### Constructor
 
 ```typescript
-new ForkSvm(url?: string); // RPC URL to fork from (undefined = empty local SVM)
+new ForkSvm(url?); // RPC URL to fork from (left out = empty local SVM)
+
+const Fork = ForkSvm.withSolKind(Sol); // the class of the forks that speak SOL in Sol
+new Fork(url?);
 
 // The VM is LiteSVM's standard environment: builtins, sysvars and the default programs
 // (SPL Token, ATA, ...) are always present.
 ```
+
+A fork speaks SOL in its class's kind, which it keeps as `fork.solKind`. `ForkSvm.withSolKind(kind)` returns the class of a kind, the same one on every call, and a subclass of `ForkSvm`. Its forks' own methods take and return SOL as [`@onrail-xyz/amount`](https://github.com/Onrail/ts-sdk/blob/main/packages/amount/README.md)'s `Amount`s of that kind: `airdrop`, the `lamports` of an account in `getAccount`, `setAccount` and a snapshot. `Sol` from `@onrail-xyz/common` is the kind to pass unless you keep kinds per chain; `ForkSvm` itself has none, and its forks speak kit's `Lamports`. The kind is how the fork speaks, not what it holds: the VM, the [RPC-compatible adapter](#rpc-compatible-adapter) and a [snapshot on disk](#disk-persistence) are in lamports whatever the kind.
+
+A function that takes the class of a kind types it `ForkSvmClass<KS>`.
 
 ### Transactions
 
@@ -146,21 +157,21 @@ const accs = await fork.getAccount([addr1, addr2, addr3]);
 // Set account state verbatim (no rent top-up - createAccount from createCurried funds by default)
 fork.setAccount(address, {
   owner: programId,
-  lamports: 1_000_000_000n,
+  lamports: sol(1),
   data: new Uint8Array([...]),
   executable: false,
   space: 100n,
 });
 
 // Airdrop SOL (creates account if needed)
-await fork.airdrop(address, lamports);
+await fork.airdrop(address, sol(1));
 
 // Load a program from bytes or file
 fork.addProgram(programId, programBytes);
 fork.addProgramFromFile(programId, "./target/deploy/my_program.so");
 ```
 
-`setAccount` takes a `RoAccountInfo`, and a snapshot holds `AccountInfo`s — the same account shape, readonly and not.
+`getAccount` and a snapshot hand out svm's `AccountInfo`, and `setAccount` takes a `RoAccountInfo` — the same account shape, readonly. Both take the fork's SOL kind as their type argument.
 
 ### Clock
 
@@ -198,11 +209,13 @@ const snapshot = fork.save();
 fork.load(snapshot);
 
 // Create new fork from snapshot
-const newFork = ForkSvm.load(snapshot);
+const newFork = Fork.load(snapshot);
 
 // ...or one that keeps fetching from an upstream for whatever the snapshot lacks
-const lazyFork = ForkSvm.load(snapshot, "https://api.mainnet-beta.solana.com");
+const lazyFork = Fork.load(snapshot, "https://api.mainnet-beta.solana.com");
 ```
+
+A snapshot's accounts are in the SOL kind of the fork that saved it, and it loads into a fork of that kind: `load` builds a fork of the class it is called on.
 
 ### Disk Persistence
 
@@ -215,11 +228,13 @@ import { writeToDisc, readFromDisc } from "@onrail-xyz/fork-svm";
 await writeToDisc("./fixtures/my-scenario", fork.save());
 
 // Later (or in CI), load from disk - no RPC calls needed
-const snapshot = await readFromDisc("./fixtures/my-scenario");
-const fork = ForkSvm.load(snapshot);
+const snapshot = await readFromDisc("./fixtures/my-scenario", Sol);
+const fork = Fork.load(snapshot);
 ```
 
-Snapshots do not record the RPC url, so a restored fork is offline unless one is passed to `ForkSvm.load(snapshot, url)`, and accounts the snapshot lacks read as non-existent. That keeps provider credentials out of committed fixtures, and it makes an incomplete fixture fail the same way on every machine instead of quietly reaching out to the network.
+The files hold lamports whatever the fork's SOL kind, so a snapshot that one kind wrote, any other reads: `readFromDisc(path, solKind?)` takes the kind to read into, and reads plain lamports without one.
+
+Snapshots do not record the RPC url, so a restored fork is offline unless one is passed to `load(snapshot, url)`, and accounts the snapshot lacks read as non-existent. That keeps provider credentials out of committed fixtures, and it makes an incomplete fixture fail the same way on every machine instead of quietly reaching out to the network.
 
 This is invaluable for:
 - **Reproducible CI** — tests run against a fixed snapshot, not the live network
@@ -250,11 +265,11 @@ Failed simulations and recorded transactions expose Solana RPC error values in `
 
 ### `createCurried`
 
-Extends svm's [`bindClient`](https://github.com/Onrail/ts-sdk/blob/main/packages/svm/README.md#bound-client), bound to the fork's RPC, with the fork's own mutators, and optionally integrates with [`@onrail-xyz/amount`](https://github.com/Onrail/ts-sdk/blob/main/packages/amount/README.md) for type-safe, human-readable amounts (see [`@onrail-xyz/common`](https://github.com/Onrail/ts-sdk/blob/main/packages/common/src/units.ts) for `Sol`, `sol`, and `usdc`):
+Extends svm's [`bindClient`](https://github.com/Onrail/ts-sdk/blob/main/packages/svm/README.md#bound-client), bound to the fork's RPC, with the fork's own mutators. It speaks [`@onrail-xyz/amount`](https://github.com/Onrail/ts-sdk/blob/main/packages/amount/README.md)'s `Amount`s: SOL in the fork's kind, and a token's in the kind its getter or balance is given (see [`@onrail-xyz/common`](https://github.com/Onrail/ts-sdk/blob/main/packages/common/src/units.ts) for `Sol`, `sol`, and `usdc`):
 
 ```typescript
 import { createCurried } from "@onrail-xyz/fork-svm";
-import { Sol, sol, usdc } from "@onrail-xyz/common";
+import { sol, usdc } from "@onrail-xyz/common";
 
 const {
   minimumBalanceForRentExemption,
@@ -272,7 +287,7 @@ const {
   createTx,
   sendTx,
   createAndSendTx,
-} = createCurried(fork, Sol); // Sol kind for typed amounts (optional)
+} = createCurried(fork);
 
 // Now with nicer ergonomics
 await airdrop(wallet, sol(0.1));
@@ -305,7 +320,7 @@ const svm = new liteSvm.LiteSVM();
 const clock: liteSvm.Clock = svm.getClock();
 ```
 
-The namespace also carries the raw litesvm value types the wrapper's signatures name (`Rent`, `EpochSchedule`, `SlotHash`, ...). It is a namespace rather than a flat export because both layers define a `Clock`, and they are not the same type: `ForkSvm`'s carries a `Date` timestamp, litesvm's a raw unix one. The types `ForkSvm`'s own API hands back — `TransactionMetadata`, its error taxonomy, the account shapes — are exported at the top level as well, so ordinary use never needs this namespace.
+The namespace also carries the raw litesvm value types the wrapper's signatures name (`Rent`, `EpochSchedule`, `SlotHash`, ...). It is a namespace rather than a flat export because both layers define a `Clock` and an `AccountInfo`, and they are not the same types: `ForkSvm`'s clock carries a `Date` timestamp, litesvm's a raw unix one, and `ForkSvm`'s account has its lamports in the fork's SOL kind, litesvm's in plain lamports. The types `ForkSvm`'s own API hands back — `TransactionMetadata`, its error taxonomy, the account shapes — are exported at the top level as well, so ordinary use never needs this namespace.
 
 ## Comparison
 

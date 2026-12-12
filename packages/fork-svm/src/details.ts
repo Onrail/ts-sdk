@@ -7,8 +7,8 @@ import { getCompiledTransactionMessageDecoder } from "@solana/kit";
 import type { RoUint8Array } from "@onrail-xyz/utils";
 import { mapTo, base64 } from "@onrail-xyz/utils";
 import { systemProgramId, builtInProgramIds, sysvarIds, defaultProgramIds } from "@onrail-xyz/svm";
-import type { AccountInfo as SvmAccountInfo,
-              RoAccountInfo as RoSvmAccountInfo } from "./liteSvm.js";
+import type { AccountInfo as RawAccountInfo,
+              RoAccountInfo as RoRawAccountInfo } from "./liteSvm.js";
 
 type KitAccountInfo = AccountInfoBase & AccountInfoWithBase64EncodedData;
 
@@ -18,7 +18,7 @@ export const emptyAccountInfo = {
   lamports:   0n as Lamports,
   space:      0n,
   data:       new Uint8Array(),
-} as const satisfies RoSvmAccountInfo;
+} as const satisfies RoRawAccountInfo;
 
 export const [builtInSet, sysvarSet, defProgSet] =
   mapTo([builtInProgramIds, sysvarIds, defaultProgramIds])(pids => new Set<Address>(pids));
@@ -33,7 +33,7 @@ const mapNonNull =
       arg === null ? null : f(arg);
 
 export const liteSvmAccountToKitAccount =
-  mapNonNull((acc: RoSvmAccountInfo): KitAccountInfo => ({
+  mapNonNull((acc: RoRawAccountInfo): KitAccountInfo => ({
     executable: acc.executable,
     lamports:   acc.lamports,
     owner:      acc.owner,
@@ -42,7 +42,7 @@ export const liteSvmAccountToKitAccount =
   }));
 
 export const kitAccountToLiteSvmAccount =
-  mapNonNull((acc: KitAccountInfo): SvmAccountInfo => ({
+  mapNonNull((acc: KitAccountInfo): RawAccountInfo => ({
     executable: acc.executable,
     lamports:   acc.lamports,
     owner:      acc.owner,

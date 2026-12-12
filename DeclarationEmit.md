@@ -560,11 +560,11 @@ The problem appears when the result contains unresolved machinery indexed by the
 fork-svm's `createCurried` extends svm's `bindClient` toolkit and returns its helpers in an inferred object literal:
 
 ```typescript
-const _createCurried = <const KS extends KindWithAtomic | undefined>(
-  forkSvm: ForkSvm,
-  ...args: OptionalArg<KS>
+export const createCurried = <const KS extends KindWithAtomic | undefined>(
+  forkSvm: ForkSvm<KS>,
 ) => {
-  const client = bindClient(forkSvm.createForkRpc(), ...args);
+  const { solKind } = forkSvm;
+  const client = bindClient(forkSvm.createForkRpc(), solKind);
   // ...
 
   return {
@@ -573,8 +573,6 @@ const _createCurried = <const KS extends KindWithAtomic | undefined>(
     // ...
   };
 };
-export const createCurried:
-  typeof _createCurried<undefined> & typeof _createCurried = _createCurried;
 ```
 
 `client` is annotated: `bindClient` returns the `BoundClient<KS>` interface. That annotation does not reach `createCurried`'s declaration. The spread copies members, and each arrives as its own checker type.

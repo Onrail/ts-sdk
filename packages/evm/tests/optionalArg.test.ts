@@ -5,7 +5,7 @@ import type { DeriveType } from "@onrail-xyz/binary-layout";
 import type { Amount, KindWithAtomic } from "@onrail-xyz/amount";
 import type { AmountItem } from "@onrail-xyz/common";
 import { Usdc, Eth, Gas } from "@onrail-xyz/common";
-import type { AbiAmount, ContractMethods } from "../src/index.js";
+import type { AbiAmount, ContractMethods, Multicall3Opts } from "../src/index.js";
 import { abiBytesItem, abiAmount, evmAmountItem, erc20Spec, erc20,
          erc20Events, allowanceAdjustersSpec, allowanceAdjusters,
          permitSpec, permit, erc3009Spec, erc3009,
@@ -17,6 +17,7 @@ import { pinEq, typeOnly } from "./typeAssert.js";
 type UsdcKind = typeof Usdc;
 type EthKind  = typeof Eth;
 type GasKind  = typeof Gas;
+type BothKinds = { nativeKind: EthKind; gasKind: GasKind };
 
 const uint8 = { binary: "uint", size: 1 } as const;
 
@@ -37,6 +38,20 @@ describe("options and kinds that may be absent", () => {
     const given = abiAmount("uint256", Usdc);
     pinEq<DeriveType<typeof maybe.layout>, Amount<UsdcKind> | bigint>(true);
     pinEq<DeriveType<typeof given.layout>, Amount<UsdcKind>>(true);
+  });
+  it("multicall3 types the union a kind in its options may yield", () => {
+    type Balance<T extends { getEthBalance: (...args: any) => { output: any } }> =
+      DeriveType<ReturnType<T["getEthBalance"]>["output"]>;
+    const maybe    = multicall3({ nativeKind: undefined as EthKind | undefined });
+    const declared = multicall3({} as { nativeKind?: EthKind });
+    const given    = multicall3({ nativeKind: Eth });
+    const unset    = multicall3({ nativeKind: undefined }), none = multicall3();
+    pinEq<Balance<typeof maybe>,    Amount<EthKind> | bigint>(true);
+    pinEq<Balance<typeof declared>, Amount<EthKind> | bigint>(true);
+    pinEq<Balance<typeof given>,    Amount<EthKind>>(true);
+    pinEq<Balance<typeof unset>,    bigint>(true);
+    pinEq<typeof unset, typeof none>(true);
+    pinEq<typeof none, ReturnType<typeof multicall3<{}>>>(true);
   });
 });
 
@@ -72,9 +87,9 @@ describe("a kind left out under an annotation", () => {
       // @ts-expect-error
       const f: ReturnType<typeof multicall3Vocabulary<EthKind>> = multicall3Vocabulary();
       // @ts-expect-error
-      const g: ReturnType<typeof multicall3Spec<EthKind, GasKind>> = multicall3Spec();
+      const g: ReturnType<typeof multicall3Spec<BothKinds>> = multicall3Spec();
       // @ts-expect-error - nor does it supply the second of two
-      const h: ReturnType<typeof multicall3Spec<EthKind, GasKind>> = multicall3Spec(Eth);
+      const h: ReturnType<typeof multicall3Spec<BothKinds>> = multicall3Spec({ nativeKind: Eth });
     });
   });
   it("is rejected by the contracts", () => {
@@ -88,9 +103,9 @@ describe("a kind left out under an annotation", () => {
       // @ts-expect-error
       const d: ReturnType<typeof erc3009<UsdcKind>> = erc3009(address);
       // @ts-expect-error
-      const e: ReturnType<typeof multicall3<EthKind, GasKind>> = multicall3();
+      const e: ReturnType<typeof multicall3<BothKinds>> = multicall3();
       // @ts-expect-error
-      const f: ReturnType<typeof multicall3<EthKind, GasKind>> = multicall3(address, Eth);
+      const f: ReturnType<typeof multicall3<BothKinds>> = multicall3({ address, nativeKind: Eth });
       const declared = (): ReturnType<typeof erc20<UsdcKind>> =>
         // @ts-expect-error - the body forgot the kind
         erc20(address);
@@ -137,17 +152,12 @@ describe("a kind left out under an annotation", () => {
     const given = wrapped(Usdc);
     pinEq<typeof given, ReturnType<typeof erc20<UsdcKind>>>(true);
   });
-  //regression: multicall3's signature for one kind took it as a plain parameter, which a
-  //  forwarded `...kind` does not fit. The call went to the signature for both kinds, which had
-  //  nothing to infer the gas kind from
-  it("leaves the gas kind left out where the native kind is forwarded alone", () => {
-    const forward = <const K extends KindWithAtomic | undefined>(...kind: OptionalArg<K>) =>
-      [multicall3Spec(...kind), multicall3(address, ...kind)] as const;
-    const [spec, contract] = forward(Eth);
-    pinEq<typeof spec, ReturnType<typeof multicall3Spec<EthKind, undefined>>>(true);
-    pinEq<typeof contract, ReturnType<typeof multicall3<EthKind, undefined>>>(true);
-    const atDefault = multicall3(undefined, Eth);
-    pinEq<typeof atDefault, ReturnType<typeof multicall3<EthKind, undefined>>>(true);
+  it("leaves a wrapper multicall3's options, forwarded whole", () => {
+    const forward = <const O extends Multicall3Opts>(...opts: OptionalArg<O>) =>
+      [multicall3Spec(...opts), multicall3(...opts)] as const;
+    const [spec, contract] = forward({ address, nativeKind: Eth });
+    pinEq<typeof spec, ReturnType<typeof multicall3Spec<{ nativeKind: EthKind }>>>(true);
+    pinEq<typeof contract, ReturnType<typeof multicall3<{ nativeKind: EthKind }>>>(true);
   });
   it("keeps the kindless types inside a literal that has an expected type", () => {
     const alone = evmAmountItem();

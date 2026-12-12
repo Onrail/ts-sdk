@@ -512,15 +512,15 @@ Nonces are 32 random bytes rather than a counter, so several authorizations can 
 
 ## Multicall3
 
-`multicall3(address?, kind?, gasKind?)` provides every function of [Multicall3](https://www.multicall3.com/): the six that batch calls, from `aggregate` to `aggregate3Value`, and its reads of the block and of the chain, such as `getEthBalance`, `getBasefee` and `getCurrentBlockTimestamp`. `multicall3Spec(kind?, gasKind?)` is the spec behind it.
+`multicall3({ address?, nativeKind?, gasKind? })` provides every function of [Multicall3](https://www.multicall3.com/): the six that batch calls, from `aggregate` to `aggregate3Value`, and its reads of the block and of the chain, such as `getEthBalance`, `getBasefee` and `getCurrentBlockTimestamp`. `multicall3Spec({ nativeKind?, gasKind? })` is the spec behind it.
 
 ```ts
 import { Usdc, Eth, Gas, gas } from "@onrail-xyz/common";
-import { createQuery, erc20, multicall3, multicall3Address } from "@onrail-xyz/evm";
+import { createQuery, erc20, multicall3 } from "@onrail-xyz/evm";
 
 const query = createQuery(client);
 const token = erc20("0xA0b8...eB48", Usdc);
-const chain = multicall3(multicall3Address, Eth, Gas);
+const chain = multicall3({ nativeKind: Eth, gasKind: Gas });
 
 //Multicall3's own reads go into a query like any other: ETH next to a token, from one block
 const [[tokens, ether, baseFee]] = await query([
@@ -531,9 +531,10 @@ const [[tokens, ether, baseFee]] = await query([
 const burned = gas(21_000).mul(baseFee); //=> Amount<EthKind>
 ```
 
-- **The address** defaults to `multicall3Address`, where the contract sits on nearly every chain.
-- **The kinds** are the chain's native token's and that of gas: `Eth` and `Gas` from `@onrail-xyz/common`, unless you keep kinds per chain. A value is typed where every kind it involves is given, and is a `bigint` otherwise. A balance or a call's value is an `Amount` of the native kind and a gas limit an `Amount` of the gas kind; the base fee, a price, is a `Rate` of the one over the other and takes both. The timestamp is a `Date`.
-- **`multicall3Vocabulary(kind?)`** holds the contract's structs (`Call`, `Call3`, `Call3Value`, `Result`) for a [vocabulary](#vocabularies) of your own to spread in.
+- **`address`** defaults to `multicall3Address`, where the contract sits on nearly every chain.
+- **`nativeKind` and `gasKind`** are the kinds of the chain's native token and of gas: `Eth` and `Gas` from `@onrail-xyz/common`, unless you keep kinds per chain. A value is typed where every kind it involves is given, and is a `bigint` otherwise. A balance or a call's value is an `Amount` of the native kind and a gas limit an `Amount` of the gas kind; the base fee, a price, is a `Rate` of the one over the other and takes both. The timestamp is a `Date`.
+- **A wrapper** that passes options on constrains them to `Multicall3Opts`, or to `Multicall3SpecOpts` for the spec.
+- **`multicall3Vocabulary(nativeKind?)`** holds the contract's structs (`Call`, `Call3`, `Call3Value`, `Result`) for a [vocabulary](#vocabularies) of your own to spread in.
 
 Of the six batch functions, `aggregate3` and `aggregate3Value` are the ones to call. The four before them are the interfaces of Multicall and Multicall2, which the contract keeps for callers written against those, and they are in the spec so that calldata sent to them reads back too. What they return beyond the results, the block's number, a batch gets from `getBlockNumber` as one of its calls. The `blockHash` that `blockAndAggregate` and `tryBlockAndAggregate` return is always zero: the EVM has no hash for the block it is executing.
 

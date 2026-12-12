@@ -4,13 +4,17 @@ import { type Server, createServer } from "node:http";
 import { mkdtemp, rm, readdir, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Address, Lamports } from "@solana/kit";
+import type { Address } from "@solana/kit";
 import { address, getAddressEncoder } from "@solana/kit";
 import { base64 } from "@onrail-xyz/utils";
+import { type SolKind, Sol, sol } from "@onrail-xyz/common";
 import { bpfLoaderUpgradeableProgramId, systemProgramId } from "@onrail-xyz/svm";
 import { ForkSvm } from "../src/forkSvm.js";
 import type { AccountInfo } from "../src/index.js";
 import { writeToDisc, readFromDisc } from "../src/io.js";
+
+const lamports = (amount: number) => sol(amount, "lamports");
+const SolFork = ForkSvm.withSolKind(Sol);
 
 //the fork's lazy fetching is exercised against a local JSON-RPC mock - no network access
 type UpstreamAccount = {
@@ -107,7 +111,7 @@ const programData = address("6zWKmL8pQqPvpNBUcXBKf6nSBnhZ8CQY1TnLLmnGpMLK");
 
 describe("lazy forking", () => {
   let mock: MockRpc;
-  let fork: ForkSvm;
+  let fork: ForkSvm<SolKind>;
 
   before(async () => {
     mock = new MockRpc();
@@ -126,12 +130,12 @@ describe("lazy forking", () => {
       lamports:   12_345_678,
       data:       new Uint8Array(),
     });
-    fork = new ForkSvm(mock.url);
+    fork = new SolFork(mock.url);
   });
 
   it("fetches an unknown account from upstream on first access", async () => {
     const acc = await fork.getAccount(wallet);
-    assert.strictEqual(acc?.lamports, 12_345_678n);
+    assert.deepStrictEqual(acc?.lamports, lamports(12_345_678));
     assert.strictEqual(mock.countOf("getAccountInfo"), 1);
   });
 
@@ -149,9 +153,9 @@ describe("lazy forking", () => {
 
   it("batches a multi-address read into a single deduplicated getMultipleAccounts", async () => {
     const accs = await fork.getAccount([wallet, absent, wallet]);
-    assert.strictEqual(accs[0]?.lamports, 12_345_678n);
+    assert.deepStrictEqual(accs[0]?.lamports, lamports(12_345_678));
     assert.strictEqual(accs[1], null);
-    assert.strictEqual(accs[2]?.lamports, 12_345_678n);
+    assert.deepStrictEqual(accs[2]?.lamports, lamports(12_345_678));
     assert.strictEqual(mock.countOf("getMultipleAccounts"), 1);
     assert.strictEqual(mock.countOf("getAccountInfo"), 0);
     assert.deepStrictEqual((mock.calls[0]?.params as unknown[])[0], [wallet, absent]);
@@ -192,10 +196,13 @@ describe("lazy forking", () => {
   it("does not overwrite state that changed while a fetch was in flight", async () => {
     mock.delayedMethod = "getMultipleAccounts";
     await Promise.all([
-      fork.airdrop(wallet, 1_000_000n),
+      fork.airdrop(wallet, lamports(1_000_000)),
       fork.getAccount([wallet, absent]),
     ]);
-    assert.strictEqual((await fork.getAccount(wallet))?.lamports, 12_345_678n + 1_000_000n);
+    assert.deepStrictEqual(
+      (await fork.getAccount(wallet))?.lamports,
+      lamports(12_345_678 + 1_000_000),
+    );
   });
 
   it("adopts the upstream clock on advanceToNow", async () => {
@@ -211,13 +218,13 @@ describe("lazy forking", () => {
   it("includes lazily fetched accounts in a snapshot and restores them without an rpc", async () => {
     await fork.getAccount([wallet, absent]);
     const snapshot = fork.save();
-    assert.strictEqual(snapshot.accounts[wallet]?.lamports, 12_345_678n);
+    assert.deepStrictEqual(snapshot.accounts[wallet]?.lamports, lamports(12_345_678));
     //the absent account is recorded as such so a restored fork doesn't re-fetch it either
     assert.strictEqual(snapshot.accounts[absent], null);
 
     const callsBefore = mock.calls.length;
-    const restored = ForkSvm.load(snapshot);
-    assert.strictEqual((await restored.getAccount(wallet))?.lamports, 12_345_678n);
+    const restored = SolFork.load(snapshot);
+    assert.deepStrictEqual((await restored.getAccount(wallet))?.lamports, lamports(12_345_678));
     assert.strictEqual(await restored.getAccount(absent), null);
     assert.strictEqual(mock.calls.length, callsBefore);
   });
@@ -228,7 +235,7 @@ describe("lazy forking", () => {
     const snapshot = fork.save();
     assert(!("url" in snapshot));
 
-    const offline = ForkSvm.load(snapshot);
+    const offline = SolFork.load(snapshot);
     const callsBefore = mock.calls.length;
     assert.strictEqual(await offline.getAccount(absent), null);
     assert.strictEqual(mock.calls.length, callsBefore);
@@ -239,18 +246,18 @@ describe("lazy forking", () => {
       lamports:   42,
       data:       new Uint8Array(),
     });
-    const lazy = ForkSvm.load(snapshot, mock.url);
-    assert.strictEqual((await lazy.getAccount(absent))?.lamports, 42n);
+    const lazy = SolFork.load(snapshot, mock.url);
+    assert.deepStrictEqual((await lazy.getAccount(absent))?.lamports, lamports(42));
   });
 });
 
 describe("disk persistence", () => {
   let dir: string;
-  let fork: ForkSvm;
+  let fork: ForkSvm<SolKind>;
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), "forkSvm-"));
-    fork = new ForkSvm();
+    fork = new SolFork();
   });
 
   const cleanups = [] as string[];
@@ -265,7 +272,7 @@ describe("disk persistence", () => {
   //writeToDisc used to race its own mkdir, so writing into a fresh directory failed with ENOENT
   it("creates the target directory", async () => {
     const path = snapshotDir();
-    await fork.airdrop(wallet, 10n ** 9n);
+    await fork.airdrop(wallet, sol(1));
     await writeToDisc(path, fork.save());
     assert.deepStrictEqual((await readdir(path)).sort(), ["accounts", "meta.json"]);
   });
@@ -274,41 +281,55 @@ describe("disk persistence", () => {
   //  as a string, making the resulting snapshot unloadable
   it("round-trips a snapshot", async () => {
     const path = snapshotDir();
-    await fork.airdrop(wallet, 10n ** 9n);
+    await fork.airdrop(wallet, sol(1));
     fork.setClock({ timestamp: new Date("2025-06-01T00:00:00Z"), slot: 123n });
     const data = new Uint8Array([1, 2, 3, 250]);
     fork.setAccount(absent, {
       executable: false,
       owner:      systemProgramId,
-      lamports:   777n as Lamports,
+      lamports:   lamports(777),
       space:      BigInt(data.length),
       data,
-    } satisfies AccountInfo);
+    } satisfies AccountInfo<SolKind>);
     const snapshot = fork.save();
 
     await writeToDisc(path, snapshot);
-    const read = await readFromDisc(path);
+    const read = await readFromDisc(path, Sol);
 
     assert.strictEqual(read.blockhash, snapshot.blockhash);
     assert.strictEqual(read.clock.timestamp.getTime(), snapshot.clock.timestamp.getTime());
     assert.strictEqual(read.clock.slot, 123n);
-    assert.strictEqual(read.accounts[wallet]?.lamports, 10n ** 9n);
+    assert.deepStrictEqual(read.accounts[wallet]?.lamports, sol(1));
     assert.deepStrictEqual(read.accounts[absent]?.data, data);
 
+    const restored = SolFork.load(read);
+    assert.deepStrictEqual((await restored.getAccount(wallet))?.lamports, sol(1));
+    assert.deepStrictEqual((await restored.getAccount(absent))?.data, data);
+  });
+
+  it("writes lamports, which a fork without a SOL kind reads", async () => {
+    const path = snapshotDir();
+    await fork.airdrop(wallet, sol(1));
+    await writeToDisc(path, fork.save());
+
+    const read = await readFromDisc(path);
+    assert.strictEqual(read.accounts[wallet]?.lamports, 10n ** 9n);
     const restored = ForkSvm.load(read);
     assert.strictEqual((await restored.getAccount(wallet))?.lamports, 10n ** 9n);
-    assert.deepStrictEqual((await restored.getAccount(absent))?.data, data);
+
+    await writeToDisc(path, restored.save());
+    assert.deepStrictEqual((await readFromDisc(path, Sol)).accounts[wallet]?.lamports, sol(1));
   });
 
   //accounts of a previous snapshot in the same directory must not resurface
   it("prunes account files that the new snapshot doesn't contain", async () => {
     const path = snapshotDir();
-    await fork.airdrop(wallet, 10n ** 9n);
+    await fork.airdrop(wallet, sol(1));
     await fork.getAccount(absent);
     fork.setAccount(absent, {
       executable: false,
       owner:      systemProgramId,
-      lamports:   777n as Lamports,
+      lamports:   lamports(777),
       space:      0n,
       data:       new Uint8Array(),
     });

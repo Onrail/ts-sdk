@@ -1,12 +1,12 @@
 import assert from "node:assert";
-import type { Address, Lamports, KeyPairSigner, AddressesByLookupTableAddress } from "@solana/kit";
+import type { Address, KeyPairSigner, AddressesByLookupTableAddress } from "@solana/kit";
 import { pipe, createTransactionMessage,
          setTransactionMessageFeePayer,
          appendTransactionMessageInstructions,
          compressTransactionMessageUsingAddressLookupTables } from "@solana/kit";
 import type { RoArray, RoUint8Array,
               MaybeArray, MapArrayness, Opts, OptionalArg } from "@onrail-xyz/utils";
-import { zip, mapTo, throwOnUndefined, argOf } from "@onrail-xyz/utils";
+import { zip, mapTo, throwOnUndefined } from "@onrail-xyz/utils";
 import { serialize, deserialize, calcStaticSize } from "@onrail-xyz/binary-layout";
 import type { KindWithAtomic, KindWithDecimalHumanAndAtomic } from "@onrail-xyz/amount";
 import { Amount, getDecimals, sameKind } from "@onrail-xyz/amount";
@@ -29,25 +29,20 @@ export const assertTxSuccess = async (txResult: Promise<TransactionMetadata>) =>
   }
 };
 
-const _createCurried = <const KS extends KindWithAtomic | undefined>(
-  forkSvm: ForkSvm,
-  ...args: OptionalArg<KS>
+export const createCurried = <const KS extends KindWithAtomic | undefined>(
+  forkSvm: ForkSvm<KS>,
 ) => {
-  const [solKind] = args;
-  const client = bindClient(forkSvm.createForkRpc(), ...args);
+  const { solKind } = forkSvm;
+  const client = bindClient(forkSvm.createForkRpc(), solKind);
   const { minimumBalanceForRentExemption, addLifetimeAndSendTx } = client;
-  const inLamports = (lamports: LamportsType<KS>) =>
-    (solKind ? (lamports as Amount<KS & KindWithAtomic>).in("atomic") : lamports) as Lamports;
 
-  const airdrop = (
-    address:  Address,
-    lamports: LamportsType<KS>,
-  ) => forkSvm.airdrop(address, inLamports(lamports));
+  const airdrop = (address: Address, amount: LamportsType<KS>) =>
+    forkSvm.airdrop(address, amount);
 
   //a fork answers for every address, so a balance it has no account for is zero
   const getBalance = <const A extends MaybeArray<Address>>(address: A) =>
     client.getBalance(address).then(
-      b => mapTo(b)(v => v ?? fromAtomicIfKind(0n, ...args))
+      b => mapTo(b)(v => v ?? fromAtomicIfKind(0n, solKind))
     ) as Promise<MapArrayness<A, LamportsType<KS>>>;
 
   const _getTokenBalance =
@@ -82,7 +77,7 @@ const _createCurried = <const KS extends KindWithAtomic | undefined>(
     forkSvm.setAccount(address, {
       owner:      programId,
       executable: false,
-      lamports:   inLamports(lamports),
+      lamports,
       space:      BigInt(data.length),
       data,
     });
@@ -158,7 +153,7 @@ const _createCurried = <const KS extends KindWithAtomic | undefined>(
 
     createAccount(address, {
       data: serialize(
-        tokenAccountLayout(balanceKind as KT, argOf(args)), {
+        tokenAccountLayout(balanceKind as KT, solKind), {
           mint,
           owner,
           amount:          balance,
@@ -254,6 +249,4 @@ const _createCurried = <const KS extends KindWithAtomic | undefined>(
     createAndSendTx,
   };
 };
-export const createCurried:
-  typeof _createCurried<undefined> & typeof _createCurried = _createCurried;
 

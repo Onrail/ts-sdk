@@ -1,6 +1,6 @@
 import type { Address } from "viem";
-import type { OptionalArg } from "@onrail-xyz/utils";
-import { argOf, restOf } from "@onrail-xyz/utils";
+import type { Opts, OptionalArg } from "@onrail-xyz/utils";
+import { getOpt } from "@onrail-xyz/utils";
 import type { Kind, KindWithAtomic, SymbolsOf } from "@onrail-xyz/amount";
 import { type RateItem, rateItem } from "@onrail-xyz/common";
 import { wordSize, uint256Item, evmAmountItem } from "./layouting.js";
@@ -24,17 +24,17 @@ type BaseFeeItem<K extends KindWithAtomic | undefined, G extends KindWithAtomic 
 const baseFeeItem = <
   const K extends KindWithAtomic | undefined,
   const G extends KindWithAtomic | undefined,
->(kind: K, gasKind: G) => (
-  kind && gasKind
-  ? rateItem(evmAmountItem(kind), gasKind, "atomic" as SymbolsOf<NonNullable<G>>)
+>(nativeKind: K, gasKind: G) => (
+  nativeKind && gasKind
+  ? rateItem(evmAmountItem(nativeKind), gasKind, "atomic" as SymbolsOf<NonNullable<G>>)
   : uint256Item
 ) as BaseFeeItem<K, G>;
 
-//the contract's structs under their Solidity names; the kind is that of the chain's native token
+//the contract's structs under their Solidity names
 const _multicall3Vocabulary = <const K extends KindWithAtomic | undefined>(
-  ...kind: OptionalArg<K>
+  ...nativeKind: OptionalArg<K>
 ) => {
-  const value = abiAmount("uint256", ...kind);
+  const value = abiAmount("uint256", ...nativeKind);
   return {
     Call:       abiTuple({ target: "address",                              callData: "bytes" }),
     Call3:      abiTuple({ target: "address", allowFailure: "bool",        callData: "bytes" }),
@@ -45,18 +45,19 @@ const _multicall3Vocabulary = <const K extends KindWithAtomic | undefined>(
 export const multicall3Vocabulary:
   typeof _multicall3Vocabulary<undefined> & typeof _multicall3Vocabulary = _multicall3Vocabulary;
 
-//the kinds are the native token's and that of gas
-const _multicall3Spec = <
-  const K extends KindWithAtomic | undefined,
-  const G extends KindWithAtomic | undefined,
->(...kinds: OptionalArg<K, OptionalArg<G>>) => {
-  const kind       = argOf(kinds);
-  const gasKind    = argOf(restOf(kinds));
-  const amountItem = evmAmountItem(kind);
-  const gasItem    = evmAmountItem(gasKind);
-  const baseFee    = baseFeeItem(kind, gasKind);
+//nativeKind: the kind of the chain's native token, gasKind: that of gas
+export type Multicall3SpecOpts = Opts<{ nativeKind: KindWithAtomic, gasKind: KindWithAtomic }>;
 
-  const { abiFunction, abiInline } = abiWith(multicall3Vocabulary(kind));
+const _multicall3Spec = <
+  const O extends Multicall3SpecOpts,
+>(...[opts]: OptionalArg<O>) => {
+  const nativeKind = getOpt(opts, "nativeKind");
+  const gasKind    = getOpt(opts, "gasKind");
+  const amountItem = evmAmountItem(nativeKind);
+  const gasItem    = evmAmountItem(gasKind);
+  const baseFee    = baseFeeItem(nativeKind, gasKind);
+
+  const { abiFunction, abiInline } = abiWith(multicall3Vocabulary(nativeKind));
 
   const [blockData, blockResults] = [
     abiInline({ blockNumber: "uint256",                       returnData: "bytes[]"  }),
@@ -83,21 +84,15 @@ const _multicall3Spec = <
     abiFunction("getChainId",                {},                         "uint256"   ),
   ] as const;
 };
-export const multicall3Spec:
-  & typeof _multicall3Spec<undefined, undefined>
-  & (<const K extends KindWithAtomic | undefined>(...kind: OptionalArg<K>) =>
-      ReturnType<typeof _multicall3Spec<K, undefined>>)
-  & typeof _multicall3Spec = _multicall3Spec;
+export const multicall3Spec = _multicall3Spec as
+  (() => ReturnType<typeof _multicall3Spec<{}>>) & typeof _multicall3Spec;
 
-const _multicall3 = <
-  const K extends KindWithAtomic | undefined,
-  const G extends KindWithAtomic | undefined,
->(contract: Address = multicall3Address,
-  ...kinds: OptionalArg<K, OptionalArg<G>>
-): ContractMethods<ReturnType<typeof multicall3Spec<K, G>>> =>
-  contractFromSpec(contract, multicall3Spec(...kinds));
-export const multicall3:
-  & typeof _multicall3<undefined, undefined>
-  & (<const K extends KindWithAtomic | undefined>(contract?: Address, ...kind: OptionalArg<K>) =>
-      ReturnType<typeof _multicall3<K, undefined>>)
-  & typeof _multicall3 = _multicall3;
+//address: where the contract sits - multicall3Address without one
+export type Multicall3Opts = Multicall3SpecOpts & Opts<{ address: Address }>;
+
+const _multicall3 = <const O extends Multicall3Opts>(
+  ...opts: OptionalArg<O>
+): ContractMethods<ReturnType<typeof multicall3Spec<O>>> =>
+  contractFromSpec(opts[0]?.address ?? multicall3Address, multicall3Spec(...opts));
+export const multicall3 = _multicall3 as
+  (() => ReturnType<typeof _multicall3<{}>>) & typeof _multicall3;

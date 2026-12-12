@@ -20,6 +20,10 @@ import type { RoArray } from "./typing.js";
 //  by hand. `typeof _f<{}>` would accept any record held in a variable, since every record is
 //  assignable to `{}`, and return `R<{}>` for it:
 //    export const f: (() => R<{}>) & typeof _f = _f;
+//  That annotation holds where _f declares its result as an alias over the options, from which
+//  tsc infers them. Where the result is inferred, tsc relates _f to the first signature with the
+//  options at their constraint, whose result is not `R<{}>`, and the export is asserted:
+//    export const f = _f as (() => R<{}>) & typeof _f;
 //  A function with two optional arguments, `...x: OptionalArg<T, OptionalArg<U>>`, has three
 //  signatures: for neither argument, for the first alone, and for both. The middle one takes
 //  the first argument as `...x: OptionalArg<T>` and not as `x: T`, because a caller that

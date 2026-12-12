@@ -5,7 +5,7 @@ import { address, setTransactionMessageLifetimeUsingBlockhash,
          signTransaction, compileTransaction,
          getBase64EncodedWireTransaction, generateKeyPairSigner } from "@solana/kit";
 import { Amount, kind } from "@onrail-xyz/amount";
-import { Sol, sol } from "@onrail-xyz/common";
+import { type SolKind, Sol, sol } from "@onrail-xyz/common";
 import { base58, type Client,
          tokenProgramId, systemProgramId, findAta,
          minimumBalanceForRentExemption, nativeMint } from "@onrail-xyz/svm";
@@ -13,7 +13,9 @@ import { ForkSvm, FailedTransactionMetadata } from "../src/forkSvm.js";
 import { assertTxSuccess, createCurried } from "../src/utils.js";
 
 //airdrops must leave the recipient rent-exempt or the transaction fails
-const rentExempt = minimumBalanceForRentExemption(0);
+const rentExempt = minimumBalanceForRentExemption(0, Sol);
+const lamports = (amount: number) => sol(amount, "lamports");
+const SolFork = ForkSvm.withSolKind(Sol);
 
 // Helper to test unavailable field access
 const testUnavailableField = (
@@ -34,7 +36,7 @@ const testUnavailableField = (
 };
 
 describe("ForkSvm", () => {
-  let forkSvm: ForkSvm;
+  let forkSvm: ForkSvm<SolKind>;
   let payer: Address;
   let payerSigner: Awaited<ReturnType<typeof generateKeyPairSigner>>;
   let mint: Address;
@@ -42,7 +44,7 @@ describe("ForkSvm", () => {
   const nonExistentAddress = address("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM");
 
   beforeEach(async () => {
-    forkSvm = new ForkSvm();
+    forkSvm = new SolFork();
     payerSigner = await generateKeyPairSigner();
     payer = payerSigner.address;
     mint = address("mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So");
@@ -63,7 +65,7 @@ describe("ForkSvm", () => {
 
   describe("save and load", () => {
     it("should save and load a snapshot", async () => {
-      const balance = 10n**9n;
+      const balance = sol(1);
       await forkSvm.airdrop(payer, balance);
       const curried = createCurried(forkSvm);
       curried.createMint(mint, { mintAuthority: payer });
@@ -73,10 +75,10 @@ describe("ForkSvm", () => {
       assert(snapshot.accounts);
       assert(snapshot.clock);
 
-      const newForkSvm = ForkSvm.load(snapshot);
+      const newForkSvm = SolFork.load(snapshot);
       const account = await newForkSvm.getAccount(payer);
       assert(account);
-      assert.strictEqual(account.lamports, balance);
+      assert.deepStrictEqual(account.lamports, balance);
     });
 
     //load() on a reused instance must fully reset: known accounts absent from the snapshot
@@ -93,7 +95,7 @@ describe("ForkSvm", () => {
     //  save stayed in its history (AlreadyProcessed on replay) and an expired blockhash stayed
     //  expired while the balances looked correctly reset
     it("restores transaction history and blockhash along with the accounts", async () => {
-      await forkSvm.airdrop(payer, rentExempt + 1_000_000n);
+      await forkSvm.airdrop(payer, rentExempt.add(lamports(1_000_000)));
       const txMsg = await createCurried(forkSvm).createTx([], payerSigner);
       const lifetime = {
         blockhash:            forkSvm.latestBlockhash() as Blockhash,
@@ -113,7 +115,7 @@ describe("ForkSvm", () => {
 
       forkSvm.load(snapshot);
       assert.strictEqual(forkSvm.latestBlockhash(), snapshot.blockhash);
-      assert.strictEqual((await forkSvm.getAccount(payer))!.lamports, balance);
+      assert.deepStrictEqual((await forkSvm.getAccount(payer))!.lamports, balance);
       await forkSvm.sendTransaction(signed);
     });
   });
@@ -124,7 +126,7 @@ describe("ForkSvm", () => {
       const acc = {
         executable: false,
         owner:      tokenProgramId,
-        lamports:   1n as Lamports,
+        lamports:   lamports(1),
         space:      0n,
         data:       new Uint8Array(),
       };
@@ -138,24 +140,24 @@ describe("ForkSvm", () => {
       await forkSvm.airdrop(payer, rentExempt);
       const account = await forkSvm.getAccount(payer);
       assert(account);
-      assert.strictEqual(account.lamports, rentExempt);
+      assert.deepStrictEqual(account.lamports, rentExempt);
     });
 
     it("should return account info for multiple addresses", async () => {
       const signer2 = await generateKeyPairSigner();
       const payer2 = signer2.address;
       await forkSvm.airdrop(payer, rentExempt);
-      await forkSvm.airdrop(payer2, rentExempt + 1000n);
+      await forkSvm.airdrop(payer2, rentExempt.add(lamports(1000)));
 
       const accounts = await forkSvm.getAccount([payer, payer2]);
       assert(Array.isArray(accounts));
       assert.strictEqual(accounts.length, 2);
-      assert.strictEqual(accounts[0]?.lamports, rentExempt);
-      assert.strictEqual(accounts[1]?.lamports, rentExempt + 1000n);
+      assert.deepStrictEqual(accounts[0]?.lamports, rentExempt);
+      assert.deepStrictEqual(accounts[1]?.lamports, rentExempt.add(lamports(1000)));
     });
 
     it("should return token account data", async () => {
-      await forkSvm.airdrop(payer, 1000000n);
+      await forkSvm.airdrop(payer, lamports(1000000));
       const curried = createCurried(forkSvm);
       curried.createMint(mint, { mintAuthority: payer });
       curried.createAta(payer, mint, 1000n);
@@ -172,13 +174,13 @@ describe("ForkSvm", () => {
       await forkSvm.airdrop(payer, rentExempt);
       const account = await forkSvm.getAccount(payer);
       assert(account);
-      assert.strictEqual(account.lamports, rentExempt);
+      assert.deepStrictEqual(account.lamports, rentExempt);
     });
 
     //a failed airdrop used to be swallowed, leaving the account silently absent
     it("throws when the airdrop leaves the recipient below rent exemption", async () => {
       await assert.rejects(
-        () => forkSvm.airdrop(payer, rentExempt - 1n),
+        () => forkSvm.airdrop(payer, rentExempt.sub(lamports(1))),
         (err: unknown) => err instanceof FailedTransactionMetadata,
       );
       assert.strictEqual(await forkSvm.getAccount(payer), null);
@@ -209,7 +211,7 @@ describe("ForkSvm", () => {
 
   describe("sendTransaction", () => {
     it("should send a transaction and return metadata", async () => {
-      await forkSvm.airdrop(payer, 1000000n);
+      await forkSvm.airdrop(payer, lamports(1000000));
       const curried = createCurried(forkSvm);
       const tx = await curried.createAndSendTx([], payerSigner);
 
@@ -222,7 +224,7 @@ describe("ForkSvm", () => {
 
   describe("simulateTransaction", () => {
     it("should simulate a transaction and return metadata", async () => {
-      await forkSvm.airdrop(payer, 1000000n);
+      await forkSvm.airdrop(payer, lamports(1000000));
       const curried = createCurried(forkSvm);
       const tx = await curried.createTx([], payerSigner);
       const blockhashStr = forkSvm.latestBlockhash();
@@ -255,7 +257,7 @@ describe("ForkSvm", () => {
         const accountInfo = await rpc.getAccountInfo(payer, { encoding: "base64" }).send();
 
         assert(accountInfo.value);
-        assert.strictEqual(accountInfo.value.lamports, rentExempt);
+        assert.strictEqual(accountInfo.value.lamports, rentExempt.in("atomic"));
         assert(accountInfo.value.data);
       });
 
@@ -266,7 +268,7 @@ describe("ForkSvm", () => {
       });
 
       it("should return token account info", async () => {
-        await forkSvm.airdrop(payer, 1000000n);
+        await forkSvm.airdrop(payer, lamports(1000000));
         const curried = createCurried(forkSvm);
         curried.createMint(mint, { mintAuthority: payer });
         curried.createAta(payer, mint, 5000n);
@@ -283,16 +285,19 @@ describe("ForkSvm", () => {
         const signer2 = await generateKeyPairSigner();
         const payer2 = signer2.address;
         await forkSvm.airdrop(payer, rentExempt);
-        await forkSvm.airdrop(payer2, rentExempt + 1000n);
+        await forkSvm.airdrop(payer2, rentExempt.add(lamports(1000)));
 
         const accounts =
           await rpc.getMultipleAccounts([payer, payer2], { encoding: "base64" }).send();
 
         assert.strictEqual(accounts.value.length, 2);
         assert(accounts.value[0]);
-        assert.strictEqual(accounts.value[0]?.lamports, rentExempt);
+        assert.strictEqual(accounts.value[0]?.lamports, rentExempt.in("atomic"));
         assert(accounts.value[1]);
-        assert.strictEqual(accounts.value[1]?.lamports, rentExempt + 1000n);
+        assert.strictEqual(
+          accounts.value[1]?.lamports,
+          rentExempt.add(lamports(1000)).in("atomic"),
+        );
       });
     });
 
@@ -302,7 +307,7 @@ describe("ForkSvm", () => {
 
         const balance = await rpc.getBalance(payer).send();
 
-        assert.strictEqual(balance.value, rentExempt);
+        assert.strictEqual(balance.value, rentExempt.in("atomic"));
       });
 
       it("should return 0 for non-existent account", async () => {
@@ -324,7 +329,7 @@ describe("ForkSvm", () => {
 
     describe("sendTransaction", () => {
       it("should send a transaction and return a signature", async () => {
-        await forkSvm.airdrop(payer, 1000000n);
+        await forkSvm.airdrop(payer, lamports(1000000));
         const curried = createCurried(forkSvm);
         const tx = await curried.createTx([], payerSigner);
         const blockhashStr = forkSvm.latestBlockhash();
@@ -355,7 +360,7 @@ describe("ForkSvm", () => {
 
     describe("simulateTransaction", () => {
       it("should simulate a successful transaction", async () => {
-        await forkSvm.airdrop(payer, 1000000n);
+        await forkSvm.airdrop(payer, lamports(1000000));
         const curried = createCurried(forkSvm);
         const tx = await curried.createTx([], payerSigner);
         const blockhashStr = forkSvm.latestBlockhash();
@@ -374,7 +379,7 @@ describe("ForkSvm", () => {
       });
 
       it("should include innerInstructions when requested", async () => {
-        await forkSvm.airdrop(payer, 1000000n);
+        await forkSvm.airdrop(payer, lamports(1000000));
         const curried = createCurried(forkSvm);
         const tx = await curried.createTx([], payerSigner);
         const blockhashStr = forkSvm.latestBlockhash();
@@ -398,7 +403,7 @@ describe("ForkSvm", () => {
 
     describe("getTransaction", () => {
       it("should return transaction metadata for a sent transaction", async () => {
-        await forkSvm.airdrop(payer, 1000000n);
+        await forkSvm.airdrop(payer, lamports(1000000));
         const curried = createCurried(forkSvm);
         const tx = await curried.createAndSendTx([], payerSigner);
         const signature = base58.encode(tx.signature()) as Signature;
@@ -423,7 +428,7 @@ describe("ForkSvm", () => {
       let transactionResult: any;
 
       beforeEach(async () => {
-        await forkSvm.airdrop(payer, 1000000n);
+        await forkSvm.airdrop(payer, lamports(1000000));
         const curried = createCurried(forkSvm);
         const tx = await curried.createAndSendTx([], payerSigner);
         const signature = base58.encode(tx.signature()) as Signature;
@@ -509,21 +514,86 @@ const TestToken = kind(
   { human: "TOK", atomic: "µTOK" },
 );
 
+describe("ForkSvm's SOL kind", () => {
+  let wallet: Address;
+
+  beforeEach(async () => {
+    wallet = (await generateKeyPairSigner()).address;
+  });
+
+  it("is none for ForkSvm, whose forks speak lamports", async () => {
+    const forkSvm = new ForkSvm();
+    assert.strictEqual(forkSvm.solKind, undefined);
+    await forkSvm.airdrop(wallet, 10n ** 9n as Lamports);
+    const account = (await forkSvm.getAccount(wallet))!;
+    assert.strictEqual(account.lamports, 10n ** 9n);
+
+    forkSvm.setAccount(wallet, { ...account, lamports: 5n as Lamports });
+    const snapshot = forkSvm.save();
+    assert.strictEqual(snapshot.accounts[wallet]?.lamports, 5n);
+
+    const restored = ForkSvm.load(snapshot);
+    assert.strictEqual((await restored.getAccount(wallet))?.lamports, 5n);
+  });
+
+  it("is the kind of the class withSolKind returns", async () => {
+    const forkSvm = new SolFork();
+    assert.strictEqual(forkSvm.solKind, Sol);
+    await forkSvm.airdrop(wallet, sol(1));
+    const account = (await forkSvm.getAccount(wallet))!;
+    assert.deepStrictEqual(account.lamports, sol(1));
+
+    forkSvm.setAccount(wallet, { ...account, lamports: sol(2) });
+    const snapshot = forkSvm.save();
+    assert.deepStrictEqual(snapshot.accounts[wallet]?.lamports, sol(2));
+
+    const restored = SolFork.load(snapshot);
+    assert.strictEqual(restored.solKind, Sol);
+    assert.deepStrictEqual((await restored.getAccount(wallet))?.lamports, sol(2));
+  });
+
+  it("comes with one class per kind, whose forks are ForkSvms", async () => {
+    assert.strictEqual(ForkSvm.withSolKind(Sol), SolFork);
+    assert.strictEqual(ForkSvm.withSolKind(undefined), ForkSvm);
+    assert.notStrictEqual(ForkSvm.withSolKind(TestToken), SolFork);
+
+    const forkSvm = new SolFork();
+    assert(forkSvm instanceof SolFork && forkSvm instanceof ForkSvm);
+    const restored = SolFork.load(forkSvm.save());
+    assert(restored instanceof SolFork);
+    assert(!(ForkSvm.load(new ForkSvm().save()) instanceof SolFork));
+  });
+
+  //the kind is how the fork's own methods speak; the chain state and the RPC are in lamports
+  it("leaves the fork's RPC in lamports", async () => {
+    const forkSvm = new SolFork();
+    await forkSvm.airdrop(wallet, sol(1));
+    const rpc: Client = forkSvm.createForkRpc();
+    assert.strictEqual((await rpc.getBalance(wallet).send()).value, 10n ** 9n);
+    const account = await rpc.getAccountInfo(wallet, { encoding: "base64" }).send();
+    assert.strictEqual(account.value?.lamports, 10n ** 9n);
+  });
+});
+
 describe("forkSvm utils", () => {
   let forkSvm: ForkSvm;
+  let solFork: ForkSvm<SolKind>;
   let mint: Address;
   let curried: ReturnType<typeof createCurried<undefined>>;
+  let kinded: ReturnType<typeof createCurried<SolKind>>;
 
   beforeEach(async () => {
     forkSvm = new ForkSvm();
+    solFork = new SolFork();
     mint = (await generateKeyPairSigner()).address;
     curried = createCurried(forkSvm);
+    kinded = createCurried(solFork);
   });
 
   describe("assertTxSuccess", () => {
     it("should return metadata on success", async () => {
       const signer = await generateKeyPairSigner();
-      await forkSvm.airdrop(signer.address, 10n ** 9n);
+      await forkSvm.airdrop(signer.address, 10n ** 9n as Lamports);
 
       const metadata = await assertTxSuccess(
         curried.createAndSendTx([], signer)
@@ -544,7 +614,7 @@ describe("forkSvm utils", () => {
     });
   });
 
-  describe("createCurried without solKind", () => {
+  describe("createCurried of a fork without a SOL kind", () => {
     it("should create accounts with bigint lamports", async () => {
       const { address: addr } = await generateKeyPairSigner();
 
@@ -561,7 +631,7 @@ describe("forkSvm utils", () => {
 
     it("should get balance as bigint", async () => {
       const { address: addr } = await generateKeyPairSigner();
-      await forkSvm.airdrop(addr, 5_000_000n);
+      await forkSvm.airdrop(addr, 5_000_000n as Lamports);
 
       const balance = await curried.getBalance(addr);
 
@@ -578,7 +648,7 @@ describe("forkSvm utils", () => {
     it("should return 0n for non-existent accounts in array", async () => {
       const existing = await generateKeyPairSigner();
       const nonExistent = await generateKeyPairSigner();
-      await forkSvm.airdrop(existing.address, 5_000_000n);
+      await forkSvm.airdrop(existing.address, 5_000_000n as Lamports);
 
       const balances = await curried.getBalance([existing.address, nonExistent.address]);
 
@@ -589,7 +659,7 @@ describe("forkSvm utils", () => {
 
     it("should create and send transactions", async () => {
       const signer = await generateKeyPairSigner();
-      await forkSvm.airdrop(signer.address, 10n ** 9n);
+      await forkSvm.airdrop(signer.address, 10n ** 9n as Lamports);
 
       const metadata = await curried.createAndSendTx([], signer);
 
@@ -599,40 +669,30 @@ describe("forkSvm utils", () => {
     });
   });
 
-  describe("createCurried with solKind (Amount support)", () => {
-    it("should create accounts with Amount lamports", async () => {
-      const { address: addr } = await generateKeyPairSigner();
-      const curried = createCurried(forkSvm, Sol);
+  describe("createCurried of a fork with a SOL kind", () => {
+    it("speaks amounts of that kind", async () => {
+      const { address: addr }  = await generateKeyPairSigner();
+      const { address: empty } = await generateKeyPairSigner();
+      kinded.createAccount(addr, { lamports: sol(1) });
+      await kinded.airdrop(addr, sol(2));
 
-      curried.createAccount(addr, {
-        data: new Uint8Array(0),
-        programId: systemProgramId,
-        lamports: sol(1),
-      });
-
-      const account = await forkSvm.getAccount(addr);
-      assert(account);
-      assert.strictEqual(account.lamports, 10n ** 9n);
+      assert.deepStrictEqual(await kinded.getBalance(addr), sol(3));
+      assert.deepStrictEqual(await kinded.getBalance(empty), sol(0));
+      assert.deepStrictEqual((await kinded.getAccountInfo(addr))?.lamports, sol(3));
+      assert.deepStrictEqual(
+        kinded.minimumBalanceForRentExemption(0),
+        minimumBalanceForRentExemption(0, Sol),
+      );
     });
 
-    it("should get balance as Amount when kind is passed", async () => {
-      const { address: addr } = await generateKeyPairSigner();
-      await forkSvm.airdrop(addr, 10n ** 9n);
+    it("takes a native mint's balance in Sol", async () => {
+      const { address: owner } = await generateKeyPairSigner();
+      kinded.createMint(nativeMint, { mintAuthority: owner });
 
-      const curried = createCurried(forkSvm, Sol);
-      const balance = await curried.getBalance(addr);
+      const ata = kinded.createAta(owner, nativeMint, sol(1));
 
-      assert(balance instanceof Amount);
-      assert.strictEqual(balance.in("atomic"), 10n ** 9n);
-    });
-
-    it("should return zero Amount for non-existent account when solKind provided", async () => {
-      const { address: addr } = await generateKeyPairSigner();
-      const curried = createCurried(forkSvm, Sol);
-      const balance = await curried.getBalance(addr);
-
-      assert(balance instanceof Amount);
-      assert.strictEqual(balance.in("atomic"), 0n);
+      const account = await kinded.getTokenAccount()(ata);
+      assert.deepStrictEqual(account?.isNative, minimumBalanceForRentExemption(165, Sol));
     });
   });
 
@@ -663,19 +723,17 @@ describe("forkSvm utils", () => {
 
     it("accepts a native-mint balance of solKind", async () => {
       const { address: owner } = await generateKeyPairSigner();
-      const kinded = createCurried(forkSvm, Sol);
       kinded.createMint(nativeMint, { mintAuthority: owner });
 
       const ata = kinded.createAta(owner, nativeMint, sol(1));
 
-      const account = await forkSvm.getAccount(ata);
+      const account = await solFork.getAccount(ata);
       assert(account);
-      assert(account.lamports > 10n ** 9n);
+      assert(account.lamports.gt(sol(1)));
     });
 
     it("rejects a native-mint balance whose kind mismatches solKind", async () => {
       const { address: owner } = await generateKeyPairSigner();
-      const kinded = createCurried(forkSvm, Sol);
       kinded.createMint(nativeMint, { mintAuthority: owner });
 
       //with a solKind set, the native mint pins the balance to that kind at the type level -
@@ -750,7 +808,7 @@ describe("forkSvm utils", () => {
     it("should create transaction with fee payer address", async () => {
       const signer = await generateKeyPairSigner();
       const addr = signer.address;
-      await forkSvm.airdrop(addr, 10n ** 9n);
+      await forkSvm.airdrop(addr, 10n ** 9n as Lamports);
 
       const tx = await curried.createTx([], addr);
 
@@ -760,7 +818,7 @@ describe("forkSvm utils", () => {
 
     it("should create transaction with KeyPairSigner", async () => {
       const signer = await generateKeyPairSigner();
-      await forkSvm.airdrop(signer.address, 10n ** 9n);
+      await forkSvm.airdrop(signer.address, 10n ** 9n as Lamports);
 
       const tx = await curried.createTx([], signer);
 
@@ -770,7 +828,7 @@ describe("forkSvm utils", () => {
 
     it("should send transaction and return metadata", async () => {
       const signer = await generateKeyPairSigner();
-      await forkSvm.airdrop(signer.address, 10n ** 9n);
+      await forkSvm.airdrop(signer.address, 10n ** 9n as Lamports);
 
       const tx = await curried.createTx([], signer);
       const metadata = await curried.sendTx(tx, signer);
@@ -857,12 +915,15 @@ describe("added programs", () => {
 
   //the built-in token program's ELF, read out of its program data account past the loader's
   //  45-byte header (state tag, slot, upgrade authority)
-  const tokenElf = async (forkSvm: ForkSvm) => {
+  const tokenElf = async (forkSvm: ForkSvm<SolKind>) => {
     const token = (await forkSvm.getAccount(tokenProgramId))!;
     return (await forkSvm.getAccount(programDataAddressOf(token)))!.data.subarray(45);
   };
 
-  const pokeProgram = async (forkSvm: ForkSvm, signed: Parameters<ForkSvm["sendTransaction"]>[0]) => {
+  const pokeProgram = async (
+    forkSvm: ForkSvm<SolKind>,
+    signed:  Parameters<ForkSvm["sendTransaction"]>[0],
+  ) => {
     try {
       await forkSvm.sendTransaction(signed);
     }
@@ -876,10 +937,10 @@ describe("added programs", () => {
   };
 
   it("survive save and load, program data included", async () => {
-    const forkSvm = new ForkSvm();
+    const forkSvm = new SolFork();
     forkSvm.addProgram(programId, await tokenElf(forkSvm));
     const signer = await generateKeyPairSigner();
-    await forkSvm.airdrop(signer.address, 10n ** 9n);
+    await forkSvm.airdrop(signer.address, sol(1));
     const txMsg = await createCurried(forkSvm).createTx(
       [{ programAddress: programId, accounts: [], data: new Uint8Array([255]) }],
       signer,
@@ -901,12 +962,12 @@ describe("added programs", () => {
     const programData = programDataAddressOf((await forkSvm.getAccount(programId))!);
     assert(programData in snapshot.accounts);
 
-    const after = await pokeProgram(ForkSvm.load(snapshot), signed);
+    const after = await pokeProgram(SolFork.load(snapshot), signed);
     assert.strictEqual(after.toString(), before.toString());
   });
 
   it("keep their program data through an offline read, as the built-in programs do", async () => {
-    const forkSvm = new ForkSvm();
+    const forkSvm = new SolFork();
     forkSvm.addProgram(programId, await tokenElf(forkSvm));
     for (const id of [programId, tokenProgramId]) {
       const programData = programDataAddressOf((await forkSvm.getAccount(id))!);
@@ -917,12 +978,12 @@ describe("added programs", () => {
 
 
 describe("ForkSvm review regressions", () => {
-  let forkSvm: ForkSvm;
+  let forkSvm: ForkSvm<SolKind>;
   let payer: Address;
   let payerSigner: Awaited<ReturnType<typeof generateKeyPairSigner>>;
 
   beforeEach(async () => {
-    forkSvm = new ForkSvm();
+    forkSvm = new SolFork();
     payerSigner = await generateKeyPairSigner();
     payer = payerSigner.address;
   });
@@ -934,18 +995,19 @@ describe("ForkSvm review regressions", () => {
       forkSvm.expireBlockhash();
     const snapshot = forkSvm.save();
     assert.strictEqual(snapshot.expirations, 70_000);
-    const restored = ForkSvm.load(snapshot);
+    const restored = SolFork.load(snapshot);
     assert.strictEqual(restored.latestBlockhash(), snapshot.blockhash);
-    assert.throws(() => ForkSvm.load({ ...snapshot, blockhash: "bogus" }), /70000 expirations/);
+    const bogus = { ...snapshot, blockhash: "bogus" };
+    assert.throws(() => SolFork.load(bogus), /70000 expirations/);
   });
 
   //load builds the replacement in full before committing, so a snapshot that fails to restore
   //  leaves the instance as it was
   it("keeps the current VM when a load fails", async () => {
-    await forkSvm.airdrop(payer, 1_000_000n);
+    await forkSvm.airdrop(payer, lamports(1_000_000));
     const snapshot = forkSvm.save();
     assert.throws(() => forkSvm.load({ ...snapshot, blockhash: "bogus" }));
-    assert.strictEqual((await forkSvm.getAccount(payer))!.lamports, 1_000_000n);
+    assert.deepStrictEqual((await forkSvm.getAccount(payer))!.lamports, lamports(1_000_000));
   });
 
   //an address becomes known once its write succeeded, so a failed set does not suppress a
@@ -959,7 +1021,7 @@ describe("ForkSvm review regressions", () => {
   //the slot and time of a sent transaction are recorded when it runs, not read off the
   //  current clock when it is queried
   it("reports the slot a transaction ran at after the clock moved on", async () => {
-    await forkSvm.airdrop(payer, 1_000_000n);
+    await forkSvm.airdrop(payer, lamports(1_000_000));
     const tx = await createCurried(forkSvm).createAndSendTx([], payerSigner);
     const signature = base58.encode(tx.signature()) as Signature;
     const sentAt = forkSvm.latestSlot();
@@ -971,7 +1033,7 @@ describe("ForkSvm review regressions", () => {
 
   describe("RPC options", () => {
     it("honors dataSlice and keeps space whole", async () => {
-      await forkSvm.airdrop(payer, 1_000_000n);
+      await forkSvm.airdrop(payer, lamports(1_000_000));
       forkSvm.setAccount(payer, { ...(await forkSvm.getAccount(payer))!, data: new Uint8Array([1, 2, 3, 4]) });
       const rpc: Client = forkSvm.createForkRpc();
       const sliced = await rpc.getAccountInfo(payer, { encoding: "base64", dataSlice: { offset: 1, length: 2 } }).send();

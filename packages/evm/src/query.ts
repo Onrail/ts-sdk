@@ -41,7 +41,7 @@ export type QueryResultWithMeta<A extends MaybeArray<QueryCall>> =
 
 // ---- Runtime encoding/decoding ----
 
-type Aggregate3       = ReturnType<typeof multicall3<undefined>>["aggregate3"];
+type Aggregate3       = ReturnType<typeof multicall3<{}>>["aggregate3"];
 type Aggregate3Result = DeriveType<ReturnType<Aggregate3>["output"]>[number];
 
 const processResult = (call: QueryCall, { success, returnData }: Aggregate3Result) => {
@@ -57,7 +57,7 @@ const processResult = (call: QueryCall, { success, returnData }: Aggregate3Resul
 
 //a chain whose Multicall3 is not at the canonical address states its own in viem's chain config
 const aggregate3Of = (viemClient: PublicClient) =>
-  multicall3(viemClient.chain?.contracts?.multicall3?.address).aggregate3;
+  multicall3({ address: viemClient.chain?.contracts?.multicall3?.address }).aggregate3;
 
 //the batch as one call of Multicall3's, and that call run at a given block
 const batchRunner = (

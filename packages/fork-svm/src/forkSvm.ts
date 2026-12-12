@@ -1,15 +1,20 @@
-import type { Address, Transaction, RpcApi, RpcTransport,
-              RpcPlan, Signature, Base64EncodedWireTransaction } from "@solana/kit";
+import type { Address, Lamports, Transaction, RpcApi,
+              RpcTransport, RpcPlan, Signature, Base64EncodedWireTransaction } from "@solana/kit";
 import { DEFAULT_RPC_CONFIG, createSolanaRpc,
          createRpc, createSolanaRpcApi, getTransactionDecoder } from "@solana/kit";
 import { isJsonRpcPayload } from "@solana/rpc-spec";
-import type { RoArray, RoPair, RoUint8Array, MaybeArray, Function } from "@onrail-xyz/utils";
+import type { RoArray, RoPair, RoUint8Array,
+              MaybeArray, Function, Simplify, Existential } from "@onrail-xyz/utils";
 import { zip, mapTo, isArray, chunk, throwOnUndefined, base64, unixTime } from "@onrail-xyz/utils";
 import { deserialize } from "@onrail-xyz/binary-layout";
+import type { KindWithAtomic } from "@onrail-xyz/amount";
+import { fromAtomicIfKind, toAtomicIfAmount } from "@onrail-xyz/common";
+import type { AccountInfo, LamportsType } from "@onrail-xyz/svm";
 import { base58, addressItem, addressLookupTableLayout,
          rpcMaxMultipleAccounts, bpfLoaderUpgradeableProgramId,
          addressSize, signatureSize, maxTxSize } from "@onrail-xyz/svm";
-import type { AccountInfo, RoAccountInfo } from "./liteSvm.js";
+import type { AccountInfo as RawAccountInfo,
+              RoAccountInfo as RoRawAccountInfo } from "./liteSvm.js";
 import { LiteSVM, TransactionMetadata, FailedTransactionMetadata } from "./liteSvm.js";
 import { transactionErrorToRpc } from "./rpcErrors.js";
 import { builtInSet, sysvarSet, defProgSet,
@@ -29,8 +34,11 @@ export { TransactionMetadata, FailedTransactionMetadata,
          InstructionErrorFieldless, InstructionErrorCustom,
          InstructionErrorBorshIo, type InstructionErrorBorshIO } from "./liteSvm.js";
 
-//the account shape ForkSvm stores and hands back, in Snapshot and setAccount
-export type { AccountInfo, RoAccountInfo } from "./liteSvm.js";
+//the account ForkSvm hands back, in getAccount and Snapshot, and its borrowed view, which
+//  setAccount takes: @onrail-xyz/svm's AccountInfo, its lamports in the fork's SOL kind
+export type { AccountInfo } from "@onrail-xyz/svm";
+export type RoAccountInfo<KS extends KindWithAtomic | undefined = undefined> =
+  Readonly<Simplify<Omit<AccountInfo<KS>, "data"> & { data: RoUint8Array }>>;
 
 type Rpc = ReturnType<typeof createSolanaRpc>;
 
@@ -42,8 +50,8 @@ export type Clock = {
   leaderScheduleEpoch: bigint;
 };
 
-export type Snapshot = {
-  accounts:    Record<Address, AccountInfo | null>;
+export type Snapshot<KS extends KindWithAtomic | undefined = undefined> = {
+  accounts:    Record<Address, AccountInfo<KS> | null>;
   clock:       Clock;
   blockhash:   string;
   expirations: number;
@@ -59,7 +67,7 @@ const neverByHeight = 2n ** 64n - 1n;
 
 //an upgradeable program's bytecode lives in a separate program data account, whose address the
 //  program account holds after its 4-byte state tag
-const programDataAddressOf = (acc: RoAccountInfo | null): Address | undefined =>
+const programDataAddressOf = (acc: RoRawAccountInfo | null): Address | undefined =>
   acc?.executable && acc.owner === bpfLoaderUpgradeableProgramId
   ? deserialize(addressItem, acc.data.subarray(4, 4 + addressSize))
   : undefined;
@@ -75,14 +83,18 @@ const specialAddressesOf = (liteSvm: LiteSVM): Set<Address> => {
 };
 let specialAddresses: Set<Address> | undefined;
 
-export class ForkSvm {
-  private rpc: Rpc | undefined;
-  private liteSvm: LiteSVM;
-  private known: Set<Address>;
-  private expirations: number;
-  private sent: Map<string, SentAt>;
+const kindedClasses = new WeakMap<KindWithAtomic, ForkSvmClass<Existential>>();
 
-  constructor(url?: string) {
+class _ForkSvm<KS extends KindWithAtomic | undefined> {
+  readonly solKind:    KS;
+  private rpc:         Rpc | undefined;
+  private liteSvm:     LiteSVM;
+  private known:       Set<Address>;
+  private expirations: number;
+  private sent:        Map<string, SentAt>;
+
+  constructor(url?: string, solKind?: KS) {
+    this.solKind     = solKind as KS;
     this.rpc         = url !== undefined ? createSolanaRpc(url) : undefined;
     this.liteSvm     = new LiteSVM();
     this.known       = new Set();
@@ -91,15 +103,42 @@ export class ForkSvm {
     specialAddresses ??= specialAddressesOf(this.liteSvm);
   }
 
-  static load(snapshot: Snapshot, url?: string) {
-    const forkSvm = new ForkSvm(url);
+  //`this` is the class load is called on, so a fork comes back in that class's kind
+  static load(snapshot: Snapshot<KindWithAtomic | undefined>, url?: string) {
+    const forkSvm = new this(url);
     forkSvm.load(snapshot);
     return forkSvm;
   }
 
-  save(): Snapshot {
+  //one class per kind, so that `instanceof` against it holds for every fork in that kind
+  static withSolKind(solKind: KindWithAtomic | undefined): ForkSvmClass<Existential> {
+    if (solKind === undefined)
+      return _ForkSvm;
+
+    let kinded = kindedClasses.get(solKind);
+    if (kinded === undefined) {
+      kinded = class extends _ForkSvm<Existential> {
+        constructor(url?: string) {
+          super(url, solKind);
+        }
+      };
+      kindedClasses.set(solKind, kinded);
+    }
+    return kinded;
+  }
+
+  private inLamports = (amount: LamportsType<KS>) =>
+    toAtomicIfAmount(amount) as Lamports;
+
+  private toKind = (acc: RawAccountInfo | null): AccountInfo<KS> | null =>
+    acc && { ...acc, lamports: fromAtomicIfKind(acc.lamports, this.solKind) as LamportsType<KS> };
+
+  private toRaw = (acc: RoAccountInfo<KS> | null): RoRawAccountInfo | null =>
+    acc && { ...acc, lamports: this.inLamports(acc.lamports) };
+
+  save(): Snapshot<KS> {
     const accounts = Object.fromEntries(
-      [...this.known.keys()].map(addr => [addr, this.liteSvm.getAccount(addr)])
+      [...this.known.keys()].map(addr => [addr, this.toKind(this.liteSvm.getAccount(addr))])
     );
     return {
       accounts,
@@ -114,7 +153,7 @@ export class ForkSvm {
   //  predecessor starting from a fixed genesis hash, so the saved one is reached by expiring
   //  the fresh VM's blockhash the recorded number of times. The replacement is built in full
   //  before anything is committed: a snapshot that fails to restore leaves the instance as it was
-  load(snapshot: Snapshot) {
+  load(snapshot: Snapshot<KS>) {
     const liteSvm = new LiteSVM();
     for (let i = 0; i < snapshot.expirations; ++i)
       liteSvm.expireBlockhash();
@@ -126,21 +165,21 @@ export class ForkSvm {
       );
 
     const known = new Set<Address>();
-    const write = (addr: Address, acc: AccountInfo | null) => {
-      liteSvm.setAccount(addr, acc ?? emptyAccountInfo);
+    const write = (addr: Address, acc: AccountInfo<KS> | null) => {
+      liteSvm.setAccount(addr, this.toRaw(acc) ?? emptyAccountInfo);
       known.add(addr);
     };
 
     //executables are restored last so that the program data accounts they are loaded from
     //  (which are not themselves executable) are already in place
-    const executables = [] as [Address, AccountInfo | null][];
+    const executables = [] as [Address, AccountInfo<KS> | null][];
     for (const [addr, acc] of Object.entries(snapshot.accounts))
       if (acc && acc.executable)
         executables.push([addr as Address, acc]);
       else
         write(addr as Address, acc);
 
-    ForkSvm.applyClock(liteSvm, snapshot.clock);
+    _ForkSvm.applyClock(liteSvm, snapshot.clock);
 
     for (const [addr, acc] of executables)
       write(addr, acc);
@@ -184,7 +223,7 @@ export class ForkSvm {
   }
 
   setClock(clock: Partial<Clock>) {
-    ForkSvm.applyClock(this.liteSvm, clock);
+    _ForkSvm.applyClock(this.liteSvm, clock);
   }
 
   private static applyClock(liteSvm: LiteSVM, clock: Partial<Clock>) {
@@ -252,13 +291,19 @@ export class ForkSvm {
     return result.meta();
   }
 
-  async getAccount<const A extends MaybeArray<Address>>(addressEs: A) {
+  private async getRawAccount<const A extends MaybeArray<Address>>(addressEs: A) {
     await this.fetchUnfetched(isArray(addressEs) ? addressEs : [addressEs]);
-    return mapTo(addressEs)(addr => this.liteSvm.getAccount(addr))
+    return mapTo(addressEs)(addr => this.liteSvm.getAccount(addr));
   }
 
-  async airdrop(address: Address, lamports: bigint): Promise<TransactionMetadata> {
-    await this.getAccount(address);
+  async getAccount<const A extends MaybeArray<Address>>(addressEs: A) {
+    await this.fetchUnfetched(isArray(addressEs) ? addressEs : [addressEs]);
+    return mapTo(addressEs)(addr => this.toKind(this.liteSvm.getAccount(addr)));
+  }
+
+  async airdrop(address: Address, amount: LamportsType<KS>): Promise<TransactionMetadata> {
+    await this.fetchUnfetched([address]);
+    const lamports = this.inLamports(amount);
     const result = this.liteSvm.airdrop(address, lamports);
     if (result === null)
       throw new Error(`Airdrop of ${lamports} lamports to ${address} produced no result`);
@@ -289,7 +334,11 @@ export class ForkSvm {
       this.known.add(programData);
   }
 
-  setAccount(address: Address, acc: RoAccountInfo | null): void {
+  setAccount(address: Address, acc: RoAccountInfo<KS> | null): void {
+    this.setRawAccount(address, this.toRaw(acc));
+  }
+
+  private setRawAccount(address: Address, acc: RoRawAccountInfo | null): void {
     this.liteSvm.setAccount(address, acc ?? emptyAccountInfo);
     this.known.add(address);
   }
@@ -479,7 +528,7 @@ export class ForkSvm {
 
     type DataSlice = { offset: number; length: number };
     const sliceData = (dataSlice: DataSlice | undefined) =>
-      (acc: AccountInfo | null) =>
+      (acc: RawAccountInfo | null) =>
         acc && dataSlice
         ? { ...acc, data: acc.data.subarray(dataSlice.offset, dataSlice.offset + dataSlice.length) }
         : acc;
@@ -487,7 +536,7 @@ export class ForkSvm {
     const supportedMethods = {
       getAccountInfo: withConfig("getAccountInfo", ["encoding", "dataSlice"],
         (address: Address, config?: { dataSlice?: DataSlice }) =>
-          this.getAccount(address)
+          this.getRawAccount(address)
             .then(sliceData(config?.dataSlice))
             .then(liteSvmAccountToKitAccount)
             .then(responseWithContext)
@@ -495,14 +544,14 @@ export class ForkSvm {
 
       getMultipleAccounts: withConfig("getMultipleAccounts", ["encoding", "dataSlice"],
         (addresses: RoArray<Address>, config?: { dataSlice?: DataSlice }) =>
-          this.getAccount(addresses)
+          this.getRawAccount(addresses)
             .then(accs => accs.map(sliceData(config?.dataSlice)).map(liteSvmAccountToKitAccount))
             .then(responseWithContext)
       ),
 
       getBalance: withConfig("getBalance", [],
         (address: Address) =>
-          this.getAccount(address)
+          this.getRawAccount(address)
             .then(account => account?.lamports ?? 0n)
             .then(responseWithContext)
       ),
@@ -642,12 +691,12 @@ export class ForkSvm {
 
   //an account that became known while the fetch was in flight (via a concurrent fetch, a
   //  transaction, or an explicit set) must not be reverted to its upstream state
-  private cacheFetched(address: Address, acc: AccountInfo | null): void {
+  private cacheFetched(address: Address, acc: RawAccountInfo | null): void {
     if (this.isUnfetched(address))
-      this.setAccount(address, acc);
+      this.setRawAccount(address, acc);
   }
 
-  private async fetchFromUpstream(addresses: RoArray<Address>): Promise<(AccountInfo | null)[]> {
+  private async fetchFromUpstream(addresses: RoArray<Address>): Promise<(RawAccountInfo | null)[]> {
     if (addresses.length === 0)
       return [];
 
@@ -670,3 +719,18 @@ export class ForkSvm {
     return !specialAddresses!.has(address) && !this.known.has(address);
   }
 }
+export type ForkSvm<KS extends KindWithAtomic | undefined = undefined> = _ForkSvm<KS>;
+
+//the class of the forks that speak SOL in one kind
+export type ForkSvmClass<KS extends KindWithAtomic | undefined> = {
+  new (url?: string): ForkSvm<KS>;
+  load(snapshot: Snapshot<KS>, url?: string): ForkSvm<KS>;
+};
+
+//the constructor's second parameter is for the classes withSolKind makes, which pass their kind.
+//  Those classes extend this one, so `instanceof ForkSvm` holds for a fork of any kind. tsc
+//  narrows by the type of `prototype`, and by what the constructor returns where there is none
+export const ForkSvm = _ForkSvm as ForkSvmClass<undefined> & {
+  readonly prototype: ForkSvm<KindWithAtomic | undefined>;
+  withSolKind<const KS extends KindWithAtomic | undefined>(solKind: KS): ForkSvmClass<KS>;
+};

@@ -47,18 +47,18 @@ export {
 import type { Address, Transaction, Lamports } from "@solana/kit";
 import { getTransactionEncoder, getAddressEncoder, getAddressDecoder } from "@solana/kit";
 import type { RoUint8Array, Simplify } from "@onrail-xyz/utils";
-import type { AccountInfo } from "@onrail-xyz/svm";
+import type { AccountInfo as SvmAccountInfo } from "@onrail-xyz/svm";
 
 const addressEncoder = getAddressEncoder();
 const encodeAddress = (address: Address) => addressEncoder.encode(address) as Uint8Array;
 const addressDecoder = getAddressDecoder();
 const decodeAddress = (address: Uint8Array) => addressDecoder.decode(address);
 
-//an account's contents are @onrail-xyz/svm's AccountInfo, so the two packages name one type when
-//  used together. Only the borrowed view is fork-svm's own, for the setters that read an account
-//  without taking it.
-export type { AccountInfo };
-export type RoAccountInfo = Readonly<Simplify<Omit<AccountInfo, "data"> & { data: RoUint8Array }>>;
+//an account as the VM holds it, in plain lamports: @onrail-xyz/svm's AccountInfo without a SOL
+//  kind. The borrowed view is for the setters, which read an account without taking it
+export type AccountInfo = SvmAccountInfo;
+export type RoAccountInfo =
+  Readonly<Simplify<Omit<AccountInfo, "data"> & { data: RoUint8Array }>>;
 
 function toAccountInfo(acc: Account): AccountInfo {
   //every accessor copies out of the native object, so data() is called only once

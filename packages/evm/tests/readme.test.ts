@@ -467,7 +467,7 @@ describe("README: standards and queries", () => {
     typeOnly(async () => {
       const query = createQuery(publicClient);
       const token = erc20("0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", Usdc);
-      const chain = multicall3(multicall3Address, Eth, Gas);
+      const chain = multicall3({ nativeKind: Eth, gasKind: Gas });
 
       //Multicall3's own reads go into a query like any other: ETH next to a token, from one block
       const [[tokens, ether, baseFee]] = await query([

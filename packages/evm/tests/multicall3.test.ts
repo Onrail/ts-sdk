@@ -43,8 +43,8 @@ const abi = parseAbi([
   "function tryBlockAndAggregate(bool requireSuccess, Call[] calldata calls) payable returns (uint256 blockNumber, bytes32 blockHash, Result[] memory returnData)",
 ]) as Abi;
 
-const spec     = multicall3Spec(Eth, Gas);
-const contract = multicall3(multicall3Address, Eth, Gas);
+const spec     = multicall3Spec({ nativeKind: Eth, gasKind: Gas });
+const contract = multicall3({ nativeKind: Eth, gasKind: Gas });
 const gwei     = Rate.from(eth(1, "Gwei"), gas(1));
 
 const blockHash = new Uint8Array(32).fill(0xab);
@@ -126,8 +126,9 @@ describe("multicall3 spec", () => {
 
   it("types amounts by the kinds it is given, and the timestamp as a date", () => {
     type Typed    = typeof contract;
-    type EthOnly  = ReturnType<typeof multicall3<EthKind>>;
-    type Kindless = ReturnType<typeof multicall3<undefined>>;
+    type EthOnly  = ReturnType<typeof multicall3<{ nativeKind: EthKind }>>;
+    type GasOnly  = ReturnType<typeof multicall3<{ gasKind: GasKind }>>;
+    type Kindless = ReturnType<typeof multicall3<{}>>;
     type Output<M extends (...args: any) => Read> = DeriveType<ReturnType<M>["output"]>;
     type Value<M extends Typed["aggregate3Value"] | Kindless["aggregate3Value"]> =
       Parameters<M>[0]["calls"][number]["value"];
@@ -142,7 +143,11 @@ describe("multicall3 spec", () => {
     pinEq<Output<Typed["getBasefee"]>,                 Rate<EthKind, GasKind>>(true);
     pinEq<Output<EthOnly["getBasefee"]>,               bigint                >(true);
     pinEq<Output<Kindless["getBasefee"]>,              bigint                >(true);
+    pinEq<Output<GasOnly["getBasefee"]>,               bigint                >(true);
     pinEq<Output<EthOnly["getEthBalance"]>,            Amount<EthKind>       >(true);
+    pinEq<Output<EthOnly["getCurrentBlockGasLimit"]>,  bigint                >(true);
+    pinEq<Output<GasOnly["getEthBalance"]>,            bigint                >(true);
+    pinEq<Output<GasOnly["getCurrentBlockGasLimit"]>,  Amount<GasKind>       >(true);
     pinEq<Output<Typed["getCurrentBlockTimestamp"]>, Date  >(true);
     pinEq<Output<Typed["aggregate"]>["blockNumber"], bigint>(true);
     pinEq<Output<Typed["aggregate"]>["returnData"],  RoArray<RoUint8Array>>(true);
@@ -153,7 +158,8 @@ describe("multicall3 spec", () => {
 describe("multicall3", () => {
   it("sits at the canonical address unless given another", () => {
     assert.equal(multicall3().getChainId().to, multicall3Address);
-    assert.equal(multicall3(alice).getChainId().to, alice);
+    assert.equal(multicall3({ address: alice }).getChainId().to, alice);
+    assert.equal(multicall3({ address: undefined }).getChainId().to, multicall3Address);
   });
 
   it("prices a unit of gas in the native token", () => {
@@ -166,9 +172,13 @@ describe("multicall3", () => {
     const { output } = multicall3().getEthBalance({ addr: alice });
     assert.equal(deserialize(output, serialize(output, 5n)), 5n);
 
-    const ethOnly = multicall3(multicall3Address, Eth);
-    for (const { output: price } of [multicall3().getBasefee(), ethOnly.getBasefee()])
+    const ethOnly = multicall3({ nativeKind: Eth }), gasOnly = multicall3({ gasKind: Gas });
+    for (const { getBasefee } of [multicall3(), ethOnly, gasOnly]) {
+      const { output: price } = getBasefee();
       assert.equal(deserialize(price, serialize(price, 5n)), 5n);
+    }
+    const { output: limit } = gasOnly.getCurrentBlockGasLimit();
+    assert.deepEqual(deserialize(limit, serialize(limit, gas(5))), gas(5));
 
     const calls3Value = calls3.map(call => ({ ...call, value: 2n * 10n ** 18n }));
     const typed       = calls3.map(call => ({ ...call, value: eth(2) }));

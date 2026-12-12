@@ -4,6 +4,7 @@ import type { Address, Blockhash, KeyPairSigner, Signature, TransactionError } f
 import { AccountRole, generateKeyPairSigner, compileTransaction,
          signTransaction, setTransactionMessageLifetimeUsingBlockhash,
          getBase64EncodedWireTransaction } from "@solana/kit";
+import { type SolKind, Sol, sol } from "@onrail-xyz/common";
 import { type Ix, type Client, base58,
          systemProgramId, computeBudgetProgramId } from "@onrail-xyz/svm";
 import { ForkSvm, FailedTransactionMetadata } from "../src/forkSvm.js";
@@ -12,6 +13,8 @@ import { TransactionErrorInstructionError,
          InstructionErrorBorshIo } from "../src/liteSvm.js";
 import { transactionErrorToRpc } from "../src/rpcErrors.js";
 import { createCurried } from "../src/utils.js";
+
+const SolFork = ForkSvm.withSolKind(Sol);
 
 const transfer = (from: Address, to: Address, lamports: bigint): Ix => {
   const data = new Uint8Array(12);
@@ -29,13 +32,13 @@ const transfer = (from: Address, to: Address, lamports: bigint): Ix => {
 };
 
 describe("RPC transaction errors", () => {
-  let fork: ForkSvm;
+  let fork: ForkSvm<SolKind>;
   let payer: KeyPairSigner;
   let recipient: Address;
   let rpc: Client;
 
   beforeEach(async () => {
-    fork = new ForkSvm();
+    fork = new SolFork();
     payer = await generateKeyPairSigner();
     recipient = (await generateKeyPairSigner()).address;
     rpc = fork.createForkRpc();
@@ -79,7 +82,7 @@ describe("RPC transaction errors", () => {
   });
 
   it("preserves an instruction's index and custom program code", async () => {
-    await fork.airdrop(payer.address, 10_000_000n);
+    await fork.airdrop(payer.address, sol(0.01));
     await checkFailure([
       transfer(payer.address, recipient, 1_000_000n),
       transfer(payer.address, recipient, 100_000_000n),
@@ -87,21 +90,21 @@ describe("RPC transaction errors", () => {
   });
 
   it("preserves a fieldless instruction error", async () => {
-    await fork.airdrop(payer.address, 10_000_000n);
+    await fork.airdrop(payer.address, sol(0.01));
     await checkFailure([
       { programAddress: systemProgramId, accounts: [], data: new Uint8Array([255]) },
     ], { InstructionError: [0, "InvalidInstructionData"] });
   });
 
   it("uses account_index for rent failures", async () => {
-    await fork.airdrop(payer.address, 10_000_000n);
+    await fork.airdrop(payer.address, sol(0.01));
     await checkFailure([
       transfer(payer.address, recipient, 1n),
     ], { InsufficientFundsForRent: { account_index: 1 } });
   });
 
   it("reports the index of a duplicate compute-budget instruction", async () => {
-    await fork.airdrop(payer.address, 10_000_000n);
+    await fork.airdrop(payer.address, sol(0.01));
     const budget: Ix = {
       programAddress: computeBudgetProgramId,
       accounts: [],

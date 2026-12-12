@@ -6,14 +6,14 @@ export type Nullish = null | undefined;
 //  declaration merging. `object` itself cannot be extended directly, so we define this type alias.
 export type BaseObject = object;
 
-//spells "some T" for a defaulted type parameter: a value typed with the default stands for an
-//  instantiation at *some* fixed type, unknowable from outside - type theory's ∃, against the ∀
-//  of a parameter the caller picks (Java's List<?>, Rust's dyn Trait). TS has no native
-//  existentials (microsoft/TypeScript#14466), and `unknown` cannot fake them wherever the
+//spells "some T" for a type parameter, as its default or as an argument: a value typed with it
+//  stands for an instantiation at *some* fixed type, unknowable from outside - type theory's ∃,
+//  against the ∀ of a parameter the caller picks (Java's List<?>, Rust's dyn Trait). TS has no
+//  native existentials (microsoft/TypeScript#14466), and `unknown` cannot fake them wherever the
 //  parameter occurs in parameter position - contravariant there, invariant when it also occurs
-//  in return position. Only `any` admits every instantiation, and admission is all the default
-//  buys: nothing guards the erasure - a value read through it is `any`, not `unknown`, and a
-//  parameter takes anything, not nothing. Belongs exclusively in type-parameter defaults;
+//  in return position. Only `any` admits every instantiation, and admission is all it buys:
+//  nothing guards the erasure - a value read through it is `any`, not `unknown`, and a
+//  parameter takes anything, not nothing. Belongs exclusively in a type parameter's place;
 //  anywhere else it has no instantiation to stand for and is merely a disguised `any`.
 export type Existential = any;
 
