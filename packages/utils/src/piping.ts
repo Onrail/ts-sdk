@@ -70,17 +70,13 @@ const evalMsg = (msg: Msg<unknown>, val: unknown): string =>
 export function ensure<T, U extends T>(val: T, pred: Guard<T, U>, msg?: Msg<T>): U;
 export function ensure<T>(val: T, pred: Predicate<T>, msg?: Msg<T>): T;
 export function ensure(val: unknown, pred: Predicate<unknown>, msg?: Msg<unknown>) {
-  if (!pred(val))
-    throw new Error(evalMsg(msg ?? "Required condition not met", val));
-  return val;
+  return pred(val) ? val : raise(evalMsg(msg ?? "Required condition not met", val));
 }
 
 export function forbid<T, U extends T>(val: T, pred: Guard<T, U>, msg?: Msg<T>): Exclude<T, U>;
 export function forbid<T>(val: T, pred: Predicate<T>, msg?: Msg<T>): T;
 export function forbid(val: unknown, pred: Predicate<unknown>, msg?: Msg<unknown>) {
-  if (pred(val))
-    throw new Error(evalMsg(msg ?? "Forbidden condition violated", val));
-  return val;
+  return pred(val) ? raise(evalMsg(msg ?? "Forbidden condition violated", val)) : val;
 }
 
 // --- predicates ---

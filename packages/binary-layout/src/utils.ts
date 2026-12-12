@@ -118,12 +118,10 @@ export const structKeys = (struct: Struct): RoArray<string> => {
 
 // ---- value checks ----
 
-export const checkSize = (layoutSize: number, dataSize: number): number => {
-  if (layoutSize !== dataSize)
-    throw new Error(`size mismatch: layout size: ${layoutSize}, data size: ${dataSize}`);
-
-  return dataSize;
-};
+export const checkSize = (layoutSize: number, dataSize: number): number =>
+  layoutSize === dataSize
+  ? dataSize
+  : raise(`size mismatch: layout size: ${layoutSize}, data size: ${dataSize}`);
 
 //checks the size an item states (if a plain number) against its content: the caller's data, or
 //  the item's own fixed value
@@ -161,15 +159,12 @@ export const fieldError = (e: unknown, verb: string, key: string): unknown => {
 
 //resolves a struct field's slice of the data: omitted fields carry none, all others must be
 //  present
-export const fieldDataOf = (field: Layout, data: any, key: string): any => {
-  if (isItem(field) && isOmitted(field))
-    return undefined;
-
-  if (!(key in data))
-    throw new Error(`missing data for layout field: ${key}`);
-
-  return data[key];
-};
+export const fieldDataOf = (field: Layout, data: any, key: string): any =>
+  isItem(field) && isOmitted(field)
+  ? undefined
+  : key in data
+  ? data[key]
+  : raise(`missing data for layout field: ${key}`);
 
 const numEquals = (lhs: NumType, rhs: NumType): boolean =>
   typeof lhs === typeof rhs ? lhs === rhs : BigInt(lhs) === BigInt(rhs);
@@ -220,15 +215,12 @@ export const variantTagValue = (variant: SwitchVariant, rawId: NumType): unknown
 
 //a scalar id or bare tag value matches across number and bigint, so a lookup key is entered
 //  under both spellings wherever both are exact
-const numKeys = (value: NumType): NumType[] => {
-  if (typeof value === "bigint") {
-    const asNumber = Number(value);
-    return Number.isSafeInteger(asNumber) && BigInt(asNumber) === value
-      ? [value, asNumber]
-      : [value];
-  }
-  return Number.isInteger(value) ? [value, BigInt(value)] : [value];
-};
+const numKeys = (value: NumType): NumType[] =>
+  typeof value === "number" && Number.isInteger(value)
+  ? [value, BigInt(value)]
+  : typeof value === "bigint" && Number.isSafeInteger(Number(value))
+  ? [value, Number(value)]
+  : [value];
 
 const rangeCovers = (id: RoSamePair<NumType>, value: NumType): boolean =>
   numLessOrEqual(id[0], value) && numLessOrEqual(value, id[1]);

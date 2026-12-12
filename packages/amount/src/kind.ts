@@ -1,6 +1,6 @@
 import type { Opts, GetOpt, RoArray, RoNeTuple, RoPair,
               Brand, If, IsAny, IsNever, Extends, OptionalArg } from "@onrail-xyz/utils";
-import { omit, fromEntries, pick, isArray } from "@onrail-xyz/utils";
+import { omit, fromEntries, pick, isArray, raise } from "@onrail-xyz/utils";
 import { type Rationalish, Rational } from "./rational.js";
 import { findUnit, segment, symbolKey } from "./segmenting.js";
 
@@ -147,10 +147,7 @@ export function getUnit<
     unitSymbol;
 
   const unit = resolved === undefined ? undefined : kind.units[resolved];
-  if (!unit)
-    throw new Error(`Kind ${kind.name} has no unit ${unitSymbol}`);
-
-  return unit;
+  return unit ?? raise(`Kind ${kind.name} has no unit ${unitSymbol}`);
 }
 
 export function getDecimals<const K extends KindWithDecimalHumanAndAtomic>(
@@ -166,13 +163,8 @@ export function getDecimals(
   opts?: Opts<{ of: string; in: string }>,
 ): number {
   const { of: ofSymbol = "human", in: inSymbol = "atomic" } = opts ?? {};
-  const oomOf = (symbol: string) => {
-    const { oom } = getUnit(kind, symbol);
-    if (oom === undefined)
-      throw new Error(`Unit ${symbol} of kind ${kind.name} is not decimal`);
-
-    return oom;
-  };
+  const oomOf = (symbol: string) =>
+    getUnit(kind, symbol).oom ?? raise(`Unit ${symbol} of kind ${kind.name} is not decimal`);
 
   return oomOf(ofSymbol) - oomOf(inSymbol);
 }

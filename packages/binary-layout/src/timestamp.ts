@@ -1,5 +1,5 @@
 import type { RoPair, Opts, OptionalArg, OmitUndefined, GetOpt, GetOptOr } from "@onrail-xyz/utils";
-import { msPerSecond, dateRangeMs, omitUndefined, getOptOr } from "@onrail-xyz/utils";
+import { msPerSecond, dateRangeMs, omitUndefined, getOptOr, raise } from "@onrail-xyz/utils";
 import type { Conversion, Endianness, NumSizeToPrimitive } from "./layout.js";
 import { numberMaxSize, bitsPerByte } from "./layout.js";
 import { numSizeToPrimitive } from "./utils.js";
@@ -94,16 +94,14 @@ const _timestampConversion = <const O extends TimestampConversionOpts>(
       to: (value: Raw) => {
         const count = asCount(value);
         const beyondDate = count > dateHi;
-        if (hasSentinel && (count >= ceiling || beyondDate))
-          return sentinel;
-
-        if (beyondDate)
-          throw new Error(
-            `uint${size * bitsPerByte} ${unit} timestamp count ${count} ` +
-            `lands outside the range Date can represent`
-          );
-
-        return instantOf(count) as Value;
+        return (
+          hasSentinel && (count >= ceiling || beyondDate)
+          ? sentinel
+          : !beyondDate
+          ? instantOf(count) as Value
+          : raise(`uint${size * bitsPerByte} ${unit} timestamp count ${count} ` +
+                  `lands outside the range Date can represent`)
+        );
       },
       from: (time: Value) => asValue(saturatedCountOf(time)),
     };

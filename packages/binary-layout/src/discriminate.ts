@@ -205,15 +205,15 @@ function layoutItemMeta(
           : [pm.bounds[0] + lm[0], pm.bounds[1] + lm[1]];
       }
 
-      if (manualSize !== undefined)
-        return [manualSize, manualSize];
-
-      if (prefix === undefined)
-        return [0, Infinity]; //flex bytes consume the remainder
-
-      //upper bound must include the prefix itself, lest we understate it and thus wrongly
-      //  conclude that two layouts have disjoint size ranges
-      return [pm.bounds[0], pm.bounds[1] + pm.countMax];
+      return (
+        manualSize !== undefined
+        ? [manualSize, manualSize]
+        : prefix === undefined
+        ? [0, Infinity] //flex bytes consume the remainder
+        //upper bound must include the prefix itself, lest we understate it and thus wrongly
+        //  conclude that two layouts have disjoint size ranges
+        : [pm.bounds[0], pm.bounds[1] + pm.countMax]
+      );
     }
     case "array": {
       const { length } = item;

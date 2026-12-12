@@ -397,16 +397,13 @@ export function deepOmit<
   const O extends object,
   const P extends Paths,
 >(obj: O & Plain<O>, pathOrPaths: P): DeepOmit<O, P> {
-  if (pathOrPaths.length === 0)
-    return obj as any;
-
-  if (isArray(pathOrPaths[0]))
-    return (pathOrPaths as RoArray<Path>).reduce<any>(
-      (acc, path) => deepOmitPath(acc, path),
-      obj,
-    );
-
-  return deepOmitPath(obj, pathOrPaths as Path) as any;
+  return (
+    pathOrPaths.length === 0
+    ? obj
+    : isArray(pathOrPaths[0])
+    ? (pathOrPaths as RoArray<Path>).reduce<any>((acc, path) => deepOmitPath(acc, path), obj)
+    : deepOmitPath(obj, pathOrPaths as Path)
+  ) as any;
 }
 
 // ---- DeepReplace ----

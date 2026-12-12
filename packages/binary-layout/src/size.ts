@@ -1,4 +1,5 @@
 import type { RoUint8Array, RoArray, Opts } from "@onrail-xyz/utils";
+import { raise } from "@onrail-xyz/utils";
 import type { Layout, Item, SizedPackedItem,
               DeriveType, PrefixItem, Count, CodecItem, BytesItem } from "./layout.js";
 import { bitsPerByte } from "./layout.js";
@@ -72,12 +73,10 @@ function calcItemSize(
 ): number {
   switch (item.binary) {
     case "int":
-    case "uint": {
-      if (!("size" in item) || item.size === undefined)
-        throw new Error(`num items with bit width are only legal inside packed layouts`);
-
-      return item.size;
-    }
+    case "uint":
+      return "size" in item && item.size !== undefined
+        ? item.size
+        : raise(`num items with bit width are only legal inside packed layouts`);
     case "bytes": {
       const size = (item as { size?: Count }).size;
       const prefix = typeof size === "object" ? size : undefined;
@@ -143,12 +142,9 @@ function calcItemSize(
       return packedByteSize(item);
     case "codec": {
       const fixed = fixedOf(item);
-      if (fixed !== undefined)
-        return item.sizeOf(fixed);
-
-      const raw = pushRaw(item, data, queue);
-
-      return item.sizeOf(raw);
+      return fixed !== undefined
+        ? item.sizeOf(fixed)
+        : item.sizeOf(pushRaw(item, data, queue));
     }
   }
 }
@@ -182,12 +178,10 @@ export function calcStaticSize(layout: Layout): number | null {
 function calcItemStaticSize(item: Item): number | null {
   switch (item.binary) {
     case "int":
-    case "uint": {
-      if (!("size" in item) || item.size === undefined)
-        throw new Error(`num items with bit width are only legal inside packed layouts`);
-
-      return item.size;
-    }
+    case "uint":
+      return "size" in item && item.size !== undefined
+        ? item.size
+        : raise(`num items with bit width are only legal inside packed layouts`);
     case "bytes": {
       const size = (item as { size?: Count }).size;
       const prefix = typeof size === "object" ? size : undefined;
@@ -258,10 +252,9 @@ function calcItemStaticSize(item: Item): number | null {
       return packedByteSize(item);
     case "codec": {
       const fixed = fixedOf(item);
-      if (fixed !== undefined)
-        return item.sizeOf(fixed);
-
-      return codecStaticSize(item);
+      return fixed !== undefined
+        ? item.sizeOf(fixed)
+        : codecStaticSize(item);
     }
   }
 }
@@ -315,41 +308,37 @@ function _itemBitSize(layout: Layout): number {
   const item = layout as Item;
   switch (item.binary) {
     case "int":
-    case "uint": {
-      if ("bits" in item && item.bits !== undefined)
-        return item.bits;
-
-      //byte-sized fields are bit-ranges of the packed word, so byte order does not apply
-      if ("endianness" in item && item.endianness !== undefined)
-        throw new Error(`num items inside packed layouts must not specify endianness`);
-
-      return bitsPerByte * (item as { size: number }).size;
-    }
-    case "bytes": {
-      if (isBitGroup(item))
-        return itemBitSize(item.layout);
-
-      const size = item.size;
-      if (typeof size === "number")
-        return bitsPerByte * size;
-
-      //fixed: the content is a constant - its size is static
-      if (size === undefined && fixedOf(item) !== undefined)
-        return bitsPerByte * getCachedFixedBytes(item).length;
-
-      throw new Error(`bytes items inside packed layouts must have a static size`);
-    }
+    case "uint":
+      return (
+        "bits" in item && item.bits !== undefined
+        ? item.bits
+        //byte-sized fields are bit-ranges of the packed word, so byte order does not apply
+        : !("endianness" in item) || item.endianness === undefined
+        ? bitsPerByte * (item as { size: number }).size
+        : raise(`num items inside packed layouts must not specify endianness`)
+      );
+    case "bytes":
+      return (
+        isBitGroup(item)
+        ? itemBitSize(item.layout)
+        : typeof item.size === "number"
+        ? bitsPerByte * item.size
+        //fixed: the content is a constant - its size is static
+        : item.size === undefined && fixedOf(item) !== undefined
+        ? bitsPerByte * getCachedFixedBytes(item).length
+        : raise(`bytes items inside packed layouts must have a static size`)
+      );
     case "array": {
       const { length } = item;
-      if (typeof length === "number")
-        return length * itemBitSize(item.layout);
-
-      //fixed: the sequence is a constant - its length is static
       const fixed = fixedOf(item);
-      if (length === undefined && fixed !== undefined)
-        return (fixed as RoArray).length * itemBitSize(item.layout);
-
-      throw new Error(`arrays inside packed layouts must have a fixed length`);
+      return (
+        typeof length === "number"
+        ? length * itemBitSize(item.layout)
+        //fixed: the sequence is a constant - its length is static
+        : length === undefined && fixed !== undefined
+        ? (fixed as RoArray).length * itemBitSize(item.layout)
+        : raise(`arrays inside packed layouts must have a fixed length`)
+      );
     }
     case "packed":
       return laneBitSize(item);
@@ -377,17 +366,16 @@ export function laneBitSize(item: PackedWord): number {
     throw new Error(`a packed lane's bit width admits no size or endianness beside it - ` +
                     `both speak of whole bytes`);
 
-  if (isByteLane(item))
-    return bitsPerByte * packedByteSize(item);
-
   const bits = itemBitSize(item.layout);
-  if (item.bits === undefined)
-    return bits;
-
-  if (item.bits < bits)
-    throw new Error(`packed bit width of ${item.bits} is too small, layout has ${bits} bits`);
-
-  return item.bits;
+  return (
+    isByteLane(item)
+    ? bitsPerByte * packedByteSize(item)
+    : item.bits === undefined
+    ? bits
+    : item.bits >= bits
+    ? item.bits
+    : raise(`packed bit width of ${item.bits} is too small, layout has ${bits} bits`)
+  );
 }
 
 export function packedByteSize(item: PackedWord): number {

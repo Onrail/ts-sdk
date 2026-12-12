@@ -1,7 +1,7 @@
 import { type Address, checksumAddress } from "viem";
 import type { Identity, RoUint8Array,
               RoArray, RoTuple, Opts, OptionalArg } from "@onrail-xyz/utils";
-import { utf8, hex, bignum, assertDistinct, mapValues, getOpt } from "@onrail-xyz/utils";
+import { utf8, hex, bignum, assertDistinct, mapValues, getOpt, raise } from "@onrail-xyz/utils";
 import type { Conversion, Layout, Struct,
               DeriveType, Item, WithCustom, UnwrapSingleton } from "@onrail-xyz/binary-layout";
 import { serialize, deserialize,
@@ -40,12 +40,8 @@ const signedWordLayout = { binary: "int", size: wordSize } as const satisfies Si
 const signedWordItem = <const I extends Item>(item: I): SignedWordItem<I> => {
   const size = calcStaticSize(item)!;
   const bound = 1n << BigInt(size * 8 - 1);
-  const checkBound = (wide: bigint) => {
-    if (wide < -bound || wide >= bound)
-      throw new Error(`${wide} does not fit an int${size * 8}`);
-
-    return wide;
-  };
+  const checkBound = (wide: bigint) =>
+    -bound <= wide && wide < bound ? wide : raise(`${wide} does not fit an int${size * 8}`);
   const narrow = (word: bigint) => numSizeToPrimitive(checkBound(word), size) as DeriveType<I>;
   const widen = (value: unknown) => checkBound(BigInt(value as number | bigint));
 

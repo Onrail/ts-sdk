@@ -49,11 +49,12 @@ export function min(
   first:   Amount<Kind> | Rate<Kind, Kind> | Rationalish,
   ...rest: RoArray<Amount<Kind> | Rate<Kind, Kind> | Rationalish>
 ): Amount<Kind> | Rate<Kind, Kind> | Rational {
-  if (isAmount(first) || isRate(first))
-    return rest.reduce((acc, value) => (acc as any).le(value) ? acc : value, first) as any;
-
-  return (rest as RoArray<Rationalish>).reduce<Rational>(
-    (acc, value) => acc.le(value) ? acc : Rational.from(value), Rational.from(first));
+  return isAmount(first) || isRate(first)
+    ? rest.reduce((acc, value) => (acc as any).le(value) ? acc : value, first) as any
+    : (rest as RoArray<Rationalish>).reduce<Rational>(
+      (acc, value) => acc.le(value) ? acc : Rational.from(value),
+      Rational.from(first),
+    );
 }
 
 export function max<K extends Kind, Ks extends RoArray<Kind>>(
@@ -72,11 +73,12 @@ export function max(
   first:   Amount<Kind> | Rate<Kind, Kind> | Rationalish,
   ...rest: RoArray<Amount<Kind> | Rate<Kind, Kind> | Rationalish>
 ): Amount<Kind> | Rate<Kind, Kind> | Rational {
-  if (isAmount(first) || isRate(first))
-    return rest.reduce((acc, value) => (acc as any).ge(value) ? acc : value, first) as any;
-
-  return (rest as RoArray<Rationalish>).reduce<Rational>(
-    (acc, value) => acc.ge(value) ? acc : Rational.from(value), Rational.from(first));
+  return isAmount(first) || isRate(first)
+    ? rest.reduce((acc, value) => (acc as any).ge(value) ? acc : value, first) as any
+    : (rest as RoArray<Rationalish>).reduce<Rational>(
+      (acc, value) => acc.ge(value) ? acc : Rational.from(value),
+      Rational.from(first),
+    );
 }
 
 export function sum<K extends Kind, Ks extends RoArray<Kind>>(

@@ -1,6 +1,7 @@
 import type { Opts, RoArray, RoUint8Array } from "./typing.js";
 import { isUint8Array } from "./array.js";
 import { hex } from "./encoding.js";
+import { raise } from "./piping.js";
 
 //A codec teaches jsonStringify/jsonParse one extra type: `test` picks values up on the way
 //  out, `tag` names them on the wire ({ $type: tag, value: encode(v) }), `decode` restores
@@ -24,14 +25,9 @@ export const jsonStringify = (
   value:  unknown,
   codecs: CodecArray = [],
   opts?:  Opts<{ space: number; sortKeys: boolean }>,
-): string => {
-  const encVal = encodeValue(value, "", codecs, opts?.sortKeys ?? false);
-  const json = JSON.stringify(encVal, null, opts?.space);
-  if (json === undefined)
-    throw new Error("value has no JSON representation");
-
-  return json;
-};
+): string =>
+  JSON.stringify(encodeValue(value, "", codecs, opts?.sortKeys ?? false), null, opts?.space)
+    ?? raise("value has no JSON representation");
 
 export const jsonParse = (json: string, codecs: CodecArray = []): unknown =>
   decodeValue(JSON.parse(json), codecs);
@@ -49,33 +45,28 @@ const claim = (value: unknown, codecs: CodecArray, sortKeys: boolean): object | 
   return undefined;
 };
 
-const hasToJson = (value: object): value is { toJSON: (key: string) => unknown } =>
+const hasToJson = (value: unknown): value is { toJSON: (key: string) => unknown } =>
+  typeof value === "object" && value !== null &&
   "toJSON" in value && typeof value.toJSON === "function";
 
+const claimOrShape = (value: unknown, codecs: CodecArray, sortKeys: boolean): unknown =>
+  claim(value, codecs, sortKeys) ?? encodeShape(value, codecs, sortKeys);
+
+//as JSON.stringify does: toJSON is called once, with the property key, and its result is
+//  taken as the value - offered to the codecs, but not asked for a toJSON of its own.
+//  Primitives pass through encodeShape to JSON.stringify itself, including its TypeError on a
+//  bigint that no codec claimed
 const encodeValue = (
   value:    unknown,
   key:      string,
   codecs:   CodecArray,
   sortKeys: boolean,
-): unknown => {
-  const claimed = claim(value, codecs, sortKeys);
-  if (claimed !== undefined)
-    return claimed;
-
-  //primitives fall through to JSON.stringify itself, including its TypeError on a bigint
-  //  that no codec claimed
-  if (typeof value !== "object" || value === null)
-    return value;
-
-  //as JSON.stringify does: toJSON is called once, with the property key, and its result is
-  //  taken as the value - offered to the codecs, but not asked for a toJSON of its own
-  if (hasToJson(value)) {
-    const json = value.toJSON(key);
-    return claim(json, codecs, sortKeys) ?? encodeShape(json, codecs, sortKeys);
-  }
-
-  return encodeShape(value, codecs, sortKeys);
-};
+): unknown =>
+  claim(value, codecs, sortKeys) ?? (
+    hasToJson(value)
+    ? claimOrShape(value.toJSON(key), codecs, sortKeys)
+    : encodeShape(value, codecs, sortKeys)
+  );
 
 //Node has JSON.rawJSON; TypeScript's lib does not declare it yet
 const isRawJson = (JSON as JSON & { isRawJSON(value: unknown): boolean }).isRawJSON;
@@ -114,30 +105,26 @@ const encodeShape = (value: unknown, codecs: CodecArray, sortKeys: boolean): unk
   ));
 };
 
-const decodeValue = (value: unknown, codecs: CodecArray): unknown => {
-  if (typeof value !== "object" || value === null)
-    return value;
+//what claim makes of a value: its codec's tag and payload, and nothing else
+const isTagged = (value: object): value is { $type: string; value: unknown } =>
+  "$type" in value && typeof value.$type === "string" && "value" in value &&
+  Object.keys(value).length === 2;
 
-  if (Array.isArray(value))
-    return value.map(item => decodeValue(item, codecs));
+const codecOf = (tag: string, codecs: CodecArray): JsonCodec =>
+  codecs.find(codec => codec.tag === tag) ?? raise(`No codec registered for $type "${tag}"`);
 
-  const entries = Object.entries(value);
-  if (entries.length === 2 &&
-      "$type" in value && typeof value.$type === "string" && "value" in value) {
-    const { $type, value: payload } = value;
-    const codec = codecs.find(c => c.tag === $type);
-    if (!codec)
-      throw new Error(`No codec registered for $type "${$type}"`);
-
-    return codec.decode(decodeValue(payload, codecs));
-  }
-
+const decodeValue = (value: unknown, codecs: CodecArray): unknown =>
+  typeof value !== "object" || value === null
+  ? value
+  : Array.isArray(value)
+  ? value.map(item => decodeValue(item, codecs))
+  : isTagged(value)
+  ? codecOf(value.$type, codecs).decode(decodeValue(value.value, codecs))
   //keys become own data properties: assigning them would route an own "__proto__" key through
   //  the inherited setter, swapping the prototype instead of storing the entry
-  return Object.fromEntries(entries.map(([key, item]) =>
-    [escapedTypeKey.test(key) ? key.slice(1) : key, decodeValue(item, codecs)]
-  ));
-};
+  : Object.fromEntries(Object.entries(value).map(([key, item]) =>
+      [escapedTypeKey.test(key) ? key.slice(1) : key, decodeValue(item, codecs)]
+    ));
 
 // ---- Codecs for the types this package can speak for ----
 //tags are the type's own name; kind-aware codecs (Amount, Rate, ...) live with their types
@@ -155,12 +142,8 @@ const describePayload = (encoded: unknown): string => {
 export const invalidPayload = (encoded: unknown, tag: string): Error =>
   new Error(`Invalid ${tag} payload: ${describePayload(encoded)}`);
 
-export const expectString = (encoded: unknown, tag: string): string => {
-  if (typeof encoded !== "string")
-    throw invalidPayload(encoded, tag);
-
-  return encoded;
-};
+export const expectString = (encoded: unknown, tag: string): string =>
+  typeof encoded === "string" ? encoded : raise(invalidPayload(encoded, tag));
 
 const decimalInteger = /^-?(?:0|[1-9][0-9]*)$/;
 export const bigintCodec: JsonCodec<bigint> = {

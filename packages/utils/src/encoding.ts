@@ -1,5 +1,6 @@
 import type { RoUint8Array, If } from "./typing.js";
 import type { OptionalArg } from "./optionalArg.js";
+import { raise } from "./piping.js";
 
 type MaybePrefixed<P extends boolean> = If<P, `0x${string}`, string>;
 
@@ -71,14 +72,14 @@ export const bignum = {
       throw new Error(`Invalid hex: ${preview(input)}`);
 
     const digits = hex.stripPrefix(input);
-    if (digits === "") {
-      if (emptyIsZero)
-        return 0n;
-      else
-        throw new Error("Empty input");
-    }
     //the 0x is (re)established because BigInt() would otherwise read the string as decimal
-    return BigInt("0x" + digits);
+    return (
+      digits !== ""
+      ? BigInt("0x" + digits)
+      : emptyIsZero
+      ? 0n
+      : raise("Empty input")
+    );
   },
 
   toHex: <P extends boolean = false>(
@@ -96,15 +97,12 @@ export const bignum = {
   },
 
   //via hex rather than a shift loop: each shift copies the growing bigint, which is quadratic
-  fromBytes: (input: RoUint8Array, emptyIsZero: boolean = false): bigint => {
-    if (input.length === 0) {
-      if (emptyIsZero)
-        return 0n;
-      else
-        throw new Error("Empty input");
-    }
-    return BigInt("0x" + input.toHex());
-  },
+  fromBytes: (input: RoUint8Array, emptyIsZero: boolean = false): bigint =>
+    input.length !== 0
+    ? BigInt("0x" + input.toHex())
+    : emptyIsZero
+    ? 0n
+    : raise("Empty input"),
 
   toBytes: (input: bigint | number, length?: number): Uint8Array => {
     if (typeof input === "number")

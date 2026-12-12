@@ -6,7 +6,7 @@ import { pipe, createTransactionMessage,
          compressTransactionMessageUsingAddressLookupTables } from "@solana/kit";
 import type { RoArray, RoUint8Array,
               MaybeArray, MapArrayness, Opts, OptionalArg } from "@onrail-xyz/utils";
-import { zip, mapTo, throwOnUndefined } from "@onrail-xyz/utils";
+import { zip, mapTo, throwOnUndefined, raise } from "@onrail-xyz/utils";
 import { serialize, deserialize, calcStaticSize } from "@onrail-xyz/binary-layout";
 import type { KindWithAtomic, KindWithDecimalHumanAndAtomic } from "@onrail-xyz/amount";
 import { Amount, getDecimals, sameKind } from "@onrail-xyz/amount";
@@ -217,14 +217,11 @@ export const createCurried = <const KS extends KindWithAtomic | undefined>(
     additionalSigners: RoArray<KeyPairSigner> = [],
   ) => {
     const signature = await addLifetimeAndSendTx(tx, [feePayer, ...additionalSigners]);
-    const txMetadata = forkSvm.getTransaction(base58.decode(signature));
-    if (!txMetadata)
-      throw new Error(`Transaction ${signature} not found`);
-
-    if ("err" in txMetadata)
-      throw new Error(`Transaction failed: ${txMetadata.toString()}`);
-
-    return txMetadata;
+    const txMetadata = forkSvm.getTransaction(base58.decode(signature))
+      ?? raise(`Transaction ${signature} not found`);
+    return "err" in txMetadata
+      ? raise(`Transaction failed: ${txMetadata.toString()}`)
+      : txMetadata;
   };
 
   const createAndSendTx = (

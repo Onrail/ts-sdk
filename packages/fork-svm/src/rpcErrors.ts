@@ -106,30 +106,26 @@ const instructionErrorNames = [
 //Kit's union omits two fieldless variants present in the pinned native bindings.
 type RpcTransactionError = TransactionError | keyof typeof TransactionErrorFieldless;
 
+const instructionErrorToRpc = (error: ReturnType<TransactionErrorInstructionError["err"]>) =>
+  typeof error === "number"
+  ? instructionErrorNames[error]
+  : error instanceof InstructionErrorCustom
+  ? { Custom: error.code }
+  //Solana's BorshIoError is fieldless; the bindings also declare a legacy message wrapper.
+  : "BorshIoError";
+
 export function transactionErrorToRpc(
   error: ReturnType<FailedTransactionMetadata["err"]>,
 ): RpcTransactionError {
-  if (typeof error === "number")
-    return transactionErrorNames[error];
-
-  if (error instanceof TransactionErrorInstructionError) {
-    const instructionError = error.err();
-    return { InstructionError: [
-      error.index,
-      typeof instructionError === "number"
-      ? instructionErrorNames[instructionError]
-      : instructionError instanceof InstructionErrorCustom
-      ? { Custom: instructionError.code }
-      //Solana's BorshIoError is fieldless; the bindings also declare a legacy message wrapper.
-      : "BorshIoError",
-    ] };
-  }
-
-  if (error instanceof TransactionErrorDuplicateInstruction)
-    return { DuplicateInstruction: error.index };
-
-  if (error instanceof TransactionErrorInsufficientFundsForRent)
-    return { InsufficientFundsForRent: { account_index: error.accountIndex } };
-
-  return { ProgramExecutionTemporarilyRestricted: { account_index: error.accountIndex } };
+  return (
+    typeof error === "number"
+    ? transactionErrorNames[error]
+    : error instanceof TransactionErrorInstructionError
+    ? { InstructionError: [error.index, instructionErrorToRpc(error.err())] }
+    : error instanceof TransactionErrorDuplicateInstruction
+    ? { DuplicateInstruction: error.index }
+    : error instanceof TransactionErrorInsufficientFundsForRent
+    ? { InsufficientFundsForRent: { account_index: error.accountIndex } }
+    : { ProgramExecutionTemporarilyRestricted: { account_index: error.accountIndex } }
+  );
 }

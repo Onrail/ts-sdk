@@ -1,4 +1,5 @@
 import type { Opts, RoArray } from "@onrail-xyz/utils";
+import { raise } from "@onrail-xyz/utils";
 import { type ToFixedOptions, Rational } from "./rational.js";
 import type { Kind, Unit, KindUnitSymbols } from "./kind.js";
 import { type SegmentPair, findUnit, segment } from "./segmenting.js";
@@ -99,10 +100,7 @@ export function parse(kind: Kind, str: string): Rational {
   const processPair = (pair: SegmentPair) => {
     const value  = Rational.from(str.substring(pair.value[0], pair.value[1]));
     const symbol = str.substring(pair.symbol[0], pair.symbol[1]);
-    const unit   = findUnit(kind.units, symbol);
-    if (!unit)
-      throw new Error(`Unknown unit: ${symbol}`);
-
+    const unit   = findUnit(kind.units, symbol) ?? raise(`Unknown unit: ${symbol}`);
     return { value, unit };
   };
 
@@ -260,23 +258,20 @@ function formatWithSymbol(
 const attachSymbol = (valStr: string, unit: Unit, singular: boolean): string => {
   const sym   = unit.plural && !singular ? unit.plural : unit.symbol;
   const space = (unit.spacing ?? "spaced") === "spaced" ? " " : "";
-
-  if ((unit.position ?? "postfix") === "postfix")
-    return valStr + space + sym;
-
-  //the sign stays outside the symbol: parsing only takes a "-" that leads the whole pair, so an
-  //  interior one ("$-100") would be read as part of the symbol
-  const [sign, digits] = valStr.startsWith("-") ? ["-", valStr.slice(1)] : ["", valStr];
-  return sign + sym + space + digits;
+  return (
+    (unit.position ?? "postfix") === "postfix"
+    ? valStr + space + sym
+    //the sign stays outside the symbol: parsing only takes a "-" that leads the whole pair, so
+    //  an interior one ("$-100") would be read as part of the symbol
+    : valStr.startsWith("-")
+    ? "-" + sym + space + valStr.slice(1)
+    : sym + space + valStr
+  );
 };
 
 const getSystem = (kind: Kind, system?: string) => {
   const name = system ?? kind.standard.system;
-  const sys = kind.systems[name];
-  if (!sys)
-    throw new Error(`Unknown system: ${name}`);
-
-  return sys;
+  return kind.systems[name] ?? raise(`Unknown system: ${name}`);
 };
 
 const getSystemUnits = (kind: Kind, system?: string): Unit[] => {

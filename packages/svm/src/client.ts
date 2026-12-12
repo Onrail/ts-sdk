@@ -5,7 +5,7 @@ import type { Address, Signature, Base64EncodedWireTransaction,
 import { createSolanaRpc, setTransactionMessageLifetimeUsingBlockhash,
          signTransaction, getBase64EncodedWireTransaction, compileTransaction } from "@solana/kit";
 import type { RoArray, MaybeArray, MapArrayness, OptionalArg } from "@onrail-xyz/utils";
-import { isArray, mapTo, base64, argOf } from "@onrail-xyz/utils";
+import { isArray, mapTo, base64, argOf, raise } from "@onrail-xyz/utils";
 import type { Layout, DeriveType } from "@onrail-xyz/binary-layout";
 import { deserialize } from "@onrail-xyz/binary-layout";
 import type { KindWithAtomic } from "@onrail-xyz/amount";
@@ -121,15 +121,13 @@ const getOwnedAccount = <
   layout:    L,
   owners:    RoArray<Address>,
 ): Promise<MapArrayness<A, DeriveType<L> | undefined>> =>
-  getAccountInfo(client, addressEs).then(res => mapTo(res)(accInfo => {
-    if (accInfo === undefined)
-      return undefined;
-
-    if (!owners.includes(accInfo.owner))
-      throw new Error(`account is owned by ${accInfo.owner}, expected ${owners.join(" or ")}`);
-
-    return deserialize(layout, accInfo.data);
-  })) as any;
+  getAccountInfo(client, addressEs).then(res => mapTo(res)(accInfo =>
+    accInfo === undefined
+    ? undefined
+    : owners.includes(accInfo.owner)
+    ? deserialize(layout, accInfo.data)
+    : raise(`account is owned by ${accInfo.owner}, expected ${owners.join(" or ")}`)
+  )) as any;
 
 const tokenPrograms = [tokenProgramId, token2022ProgramId];
 

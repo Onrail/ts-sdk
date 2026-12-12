@@ -1,5 +1,5 @@
 import type { JsonCodec, MaybeArray, RoArray, StrRecord } from "@onrail-xyz/utils";
-import { isArray, invalidPayload, expectString } from "@onrail-xyz/utils";
+import { isArray, invalidPayload, expectString, raise } from "@onrail-xyz/utils";
 import { Rational } from "./rational.js";
 import type { Kind } from "./kind.js";
 import { Amount, isAmount } from "./amount.js";
@@ -28,13 +28,9 @@ const namedKind = <const K extends Kind>(
   candidates: MaybeArray<K>,
   name:       string,
   tag:        string,
-): K => {
-  const kind = (isArray(candidates) ? candidates : [candidates]).find(k => k.name === name);
-  if (!kind)
-    throw new Error(`No candidate kind named "${name}" for ${tag}`);
-
-  return kind;
-};
+): K =>
+  (isArray(candidates) ? candidates : [candidates]).find(k => k.name === name)
+    ?? raise(`No candidate kind named "${name}" for ${tag}`);
 
 export const rationalCodec: JsonCodec<Rational> = {
   tag: "Rational",

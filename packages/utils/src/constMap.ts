@@ -23,6 +23,7 @@ import type { RoTuple2D, RoArray2D,
               ValueIndexTupleEntries, Flatten, InnerFlatten,
               IsRectangular, TupleZip, Cartesian, TuplePickWithOrder } from "./array.js";
 import { range, zip } from "./array.js";
+import { raise } from "./piping.js";
 import type { RoTuple, RoNeTuple, RoArray, RoPair, HeadTail, Widen, Function } from "./typing.js";
 
 //symbol probably shouldn't be part of the union (but then our type isn't a superset of PropertyKey
@@ -440,13 +441,8 @@ const toMapping = (
   };
 
   const cols = zip(crr);
-  const getCol = (col: number) => {
-    const colArr = cols[col];
-    if (colArr === undefined)
-      throw new Error(`Invalid shape: column ${col} does not exist`);
-
-    return colArr;
-  };
+  const getCol = (col: number) =>
+    cols[col] ?? raise(`Invalid shape: column ${col} does not exist`);
 
   const [keyCartesianSet, leafValues] =
     definedShape.map(indx => indx.map(col => getCol(col)));

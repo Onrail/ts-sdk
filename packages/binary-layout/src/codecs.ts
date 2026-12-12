@@ -1,18 +1,13 @@
 import type { RoUint8Array, RoPair, Opts } from "@onrail-xyz/utils";
-import { bignum } from "@onrail-xyz/utils";
+import { bignum, raise } from "@onrail-xyz/utils";
 import type { CodecItem, Conversion, NumBitsToPrimitive } from "./layout.js";
 import { numberMaxSize } from "./layout.js";
 import { numBitsToPrimitive, byteMulShift, isNumberSize } from "./utils.js";
 import { codecItem } from "./items.js";
 import { checkFitsInBits, readNum, writeNum } from "./numbers.js";
 
-const readByte = (bytes: RoUint8Array, offset: number): number => {
-  const byte = bytes[offset];
-  if (byte === undefined)
-    throw new Error(`unexpected end of data at offset ${offset}`);
-
-  return byte;
-};
+const readByte = (bytes: RoUint8Array, offset: number): number =>
+  bytes[offset] ?? raise(`unexpected end of data at offset ${offset}`);
 
 // ---- base-128 varints ----
 //7 value bits per byte, least significant group first; a set msb means "more bytes follow".

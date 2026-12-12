@@ -1,4 +1,4 @@
-import type { StrRecord } from "@onrail-xyz/utils";
+import { type StrRecord, raise } from "@onrail-xyz/utils";
 
 type Span = [number, number];
 
@@ -100,22 +100,19 @@ const startsFraction = (str: string, at: number) =>
 //  symbol, which can never start with one. Rational.from owns the value grammar either way.
 const parseValue = (str: string, pos: number): Span => {
   const first = parseSpan(str, pos, isValChar, "value");
-  if (!startsFraction(str, first[1]))
-    return first;
-
-  const frac = parseSpan(str, first[1] + 1, isValChar, "fraction");
-  return [first[0], frac[1]];
+  return startsFraction(str, first[1])
+    ? [first[0], parseSpan(str, first[1] + 1, isValChar, "fraction")[1]]
+    : first;
 };
 
 const parsePair = (str: string, pos: number): PairResult => {
   //the only leniency while parsing: we accept a space, even if the symbol is compact
-  const skipSpace = (p: number, expected: string) => {
-    if (str.charCodeAt(p) !== asciiSpace)
-      return p;
-    if (++p >= str.length)
-      throw new Error(`Unexpected end of input: expected ${expected} next`);
-    return p;
-  };
+  const skipSpace = (p: number, expected: string) =>
+    str.charCodeAt(p) !== asciiSpace
+    ? p
+    : p + 1 < str.length
+    ? p + 1
+    : raise(`Unexpected end of input: expected ${expected} next`);
 
   if (charIsDigit(str.charCodeAt(pos))) {
     const value  = parseValue(str, pos);

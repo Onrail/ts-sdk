@@ -145,16 +145,11 @@ export type Pinned<L extends Layout, V> =
 export const pin = <const L extends Layout, const V extends DeriveType<L>>(
   layout: L,
   value:  V,
-): Pinned<L, V> => {
-  if (!isItem(layout))
-    return { binary: "bytes", layout, fixed: value, as: value } as Pinned<L, V>;
-
-  return {
-    ...omit(layout as Item, "custom"),
-    fixed: customFrom(layout, value),
-    as:    value,
-  } as Pinned<L, V>;
-};
+): Pinned<L, V> => (
+  isItem(layout)
+  ? { ...omit(layout as Item, "custom"), fixed: customFrom(layout, value), as: value }
+  : { binary: "bytes", layout, fixed: value, as: value }
+) as Pinned<L, V>;
 
 // ---- spreadLayout ----
 

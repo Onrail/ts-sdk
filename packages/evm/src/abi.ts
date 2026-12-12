@@ -406,13 +406,7 @@ export const sigSwitchItem = <T extends string>(idSize: number, tag: T): SigSwit
     assertDistinct(...rows.map(row => hex.encode(row.id)));
     const byId  = new Map(rows.map(row => [hex.encode(row.id), row]));
     const byKey = new Map(rows.map(row => [row.key, row]));
-    const rowOf = (value: any) => {
-      const row = byKey.get(value[tag]);
-      if (row === undefined)
-        throw new Error(`unknown ${tag}: ${value[tag]}`);
-
-      return row;
-    };
+    const rowOf = (value: any) => byKey.get(value[tag]) ?? raise(`unknown ${tag}: ${value[tag]}`);
 
     return {
       binary:  "codec",

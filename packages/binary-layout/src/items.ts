@@ -478,15 +478,12 @@ const boolConversion = <R extends NumType>(
   const [zero, one] = [numBitsToPrimitive(0n, bits), numBitsToPrimitive(1n, bits)] as [R, R];
   checkInDomain(one, bits, carrier.binary === "int", "Bool value");
   return {
-    to: encoded => {
-      if (encoded === zero)
-        return false;
-
-      if (permissive || encoded === one)
-        return true;
-
-      throw new Error(`Invalid bool value: ${encoded}`);
-    },
+    to: encoded =>
+      encoded === zero
+      ? false
+      : permissive || encoded === one
+      ? true
+      : raise(`Invalid bool value: ${encoded}`),
     from: value => value ? one : zero,
   };
 };

@@ -1,4 +1,5 @@
 import type { RoUint8Array, RoArray, RoPair, If } from "@onrail-xyz/utils";
+import { raise } from "@onrail-xyz/utils";
 import type { Layout, Struct, Item, DeriveType, NumType,
               BitOrder, PrefixItem, CodecItem, SwitchItem } from "./layout.js";
 import { bitsPerByte, numberMaxBits, defaultBitOrder } from "./layout.js";
@@ -132,12 +133,10 @@ function deserializeFields(
   return decoded;
 }
 
-const checkCount = (count: unknown): number => {
-  if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0)
-    throw new Error(`prefix items must derive a non-negative integer, got: ${count}`);
-
-  return count;
-};
+const checkCount = (count: unknown): number =>
+  typeof count === "number" && Number.isSafeInteger(count) && count >= 0
+  ? count
+  : raise(`prefix items must derive a non-negative integer, got: ${count}`);
 
 //a prefix is an ordinary item deserialized standalone; its derived value is the count
 //  (a prefix is never flex, so its reservation is moot)
