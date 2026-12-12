@@ -72,8 +72,8 @@ describe("constMap default shape is one-to-one", () => {
   //regression: the type read the flat spec as it is (a leaf of `1 | 2`) while the runtime grouped
   //  the repeated key into [1, 2]; the spec is now rejected under the default shape
   it("rejects a repeated key path", () => {
-    assert.throws(() => constMap([["a", 1], ["a", 2]] as const), /key path repeats at a/);
-    assert.deepEqual(constMap([["a", 1], ["a", 2]] as const, [0, 1])("a"), [1, 2]);
+    assert.throws(() => constMap([["a", 1], ["a", 2]]), /key path repeats at a/);
+    assert.deepEqual(constMap([["a", 1], ["a", 2]], [0, 1])("a"), [1, 2]);
   });
 });
 

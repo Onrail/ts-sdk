@@ -11,7 +11,7 @@ import { zip } from "../src/array.js";
 //  type parameter, where an object spread would materialize it against its constraint - leaking
 //  the constraint's optional keys and widening the caller's literals
 const openParam = <const O extends { readonly x?: number } = {}>(opts?: O) =>
-  merge({ a: 1 } as const, opts);
+  merge({ a: 1 }, opts);
 pinEq<ReturnType<typeof openParam<{ readonly x: 2 }>>,
       { readonly a: 1, readonly x: 2 }>(true);
 //(a bare `typeof openParam` collapses O to its constraint, not its default, so spell the default)
@@ -299,7 +299,7 @@ describe("deepReplace", () => {
 
 describe("fromEntries", () => {
   it("builds a typed object from entries", () => {
-    assert.deepEqual(fromEntries([["a", 1], ["b", 2]] as const), { a: 1, b: 2 });
+    assert.deepEqual(fromEntries([["a", 1], ["b", 2]]), { a: 1, b: 2 });
   });
 
   //a runtime array may hold any subset of its keys' union

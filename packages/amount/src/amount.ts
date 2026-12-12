@@ -78,15 +78,15 @@ export class _Amount<K extends Kind> {
   }
 
   static isOfKind<
-    A extends Amount<Kind>,
-    K extends CandidateKinds<A["kind"]>,
+          A extends Amount<Kind>,
+    const K extends CandidateKinds<A["kind"]>,
   >(amt: A, kind: K): amt is NarrowTo<A, Amount<K>> {
     return sameKind(amt.kind, kind);
   }
 
   static allOfKind<
-    A extends Amount<Kind>,
-    K extends CandidateKinds<A["kind"]>,
+          A extends Amount<Kind>,
+    const K extends CandidateKinds<A["kind"]>,
   >(amts: RoArray<A>, kind: K): amts is RoArray<NarrowTo<A, Amount<K>>> {
     return amts.every(amt => sameKind(amt.kind, kind));
   }

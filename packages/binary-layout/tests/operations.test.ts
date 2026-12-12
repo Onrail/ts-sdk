@@ -40,7 +40,7 @@ describe("setEndianness", () => {
     const layout = {
       a: uintItem(2),
       b: { binary: "bytes", size: uintItem(2), layout: { c: uintItem(4) } },
-      d: arrayItem({ binary: "uint", size: 2 } as const, uintItem(2)),
+      d: arrayItem({ binary: "uint", size: 2 }, uintItem(2)),
       e: packedItem({ hi: uintItem.bits(8), lo: uintItem.bits(8) }),
       f: uintItem(1),
       g: compactU16,
@@ -245,7 +245,7 @@ pinEq<
 
 describe("manipulate", () => {
   it("withCustom gives a struct its item-form to carry the conversion", () => {
-    const swapped = withCustom({ a: uintItem(1), b: uintItem(1) } as const, {
+    const swapped = withCustom({ a: uintItem(1), b: uintItem(1) }, {
       to:   ({ a, b }) => ({ a: b, b: a }),
       from: ({ a, b }) => ({ a: b, b: a }),
     });
@@ -892,9 +892,9 @@ describe("item factories", () => {
     // @ts-expect-error - switch opts included
     typeOnly(() => switchItem("k", uintItem(1), [[1, {}]], { as: "x" }));
     //raw literals stay total: a stray as is ignored, as wins over custom
-    assert.equal(deserialize({ binary: "uint", size: 1, as: "stray" } as const, new Uint8Array([7])), 7);
+    assert.equal(deserialize({ binary: "uint", size: 1, as: "stray" }, new Uint8Array([7])), 7);
     assert.equal(
-      deserialize({ ...boolItem(), fixed: 1, as: "yes" } as const, new Uint8Array([1])), "yes");
+      deserialize({ ...boolItem(), fixed: 1, as: "yes" }, new Uint8Array([1])), "yes");
   });
 
   //regression: an item passed as an opts record whose width happened to be a number, and was

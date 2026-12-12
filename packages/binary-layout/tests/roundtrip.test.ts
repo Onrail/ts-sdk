@@ -19,14 +19,14 @@ const roundtrip = <const L extends Layout>(layout: L, data: any, expectedHex?: s
 
 describe("num items", () => {
   it("roundtrips uints in both endiannesses", () => {
-    roundtrip({ binary: "uint", size: 2 } as const, 0x1234, "1234");
-    roundtrip({ binary: "uint", size: 2, endianness: "little" } as const, 0x1234, "3412");
-    roundtrip({ binary: "uint", size: 8 } as const, 0x1234n, "0000000000001234");
+    roundtrip({ binary: "uint", size: 2 }, 0x1234, "1234");
+    roundtrip({ binary: "uint", size: 2, endianness: "little" }, 0x1234, "3412");
+    roundtrip({ binary: "uint", size: 8 }, 0x1234n, "0000000000001234");
   });
 
   it("roundtrips signed ints", () => {
-    roundtrip({ binary: "int", size: 2 } as const, -2, "fffe");
-    roundtrip({ binary: "int", size: 9 } as const, -2n, "fffffffffffffffffe");
+    roundtrip({ binary: "int", size: 2 }, -2, "fffe");
+    roundtrip({ binary: "int", size: 9 }, -2n, "fffffffffffffffffe");
   });
 
   it("checks fixed values", () => {
@@ -125,12 +125,12 @@ describe("readNum / writeNum", () => {
 
 describe("bytes items", () => {
   it("roundtrips raw bytes with fixed size", () => {
-    roundtrip({ binary: "bytes", size: 3 } as const, new Uint8Array([1, 2, 3]), "010203");
+    roundtrip({ binary: "bytes", size: 3 }, new Uint8Array([1, 2, 3]), "010203");
   });
 
   it("roundtrips size-prefixed bytes", () => {
     roundtrip(
-      { binary: "bytes", size: { binary: "uint", size: 2 } } as const,
+      { binary: "bytes", size: { binary: "uint", size: 2 } },
       new Uint8Array([5, 6]),
       "00020506",
     );
@@ -138,14 +138,14 @@ describe("bytes items", () => {
 
   it("roundtrips little-endian prefixes", () => {
     roundtrip(
-      { binary: "bytes", size: { binary: "uint", size: 2, endianness: "little" } } as const,
+      { binary: "bytes", size: { binary: "uint", size: 2, endianness: "little" } },
       new Uint8Array([5, 6]),
       "02000506",
     );
   });
 
   it("roundtrips flex bytes", () => {
-    roundtrip({ binary: "bytes" } as const, new Uint8Array([7, 8, 9]), "070809");
+    roundtrip({ binary: "bytes" }, new Uint8Array([7, 8, 9]), "070809");
   });
 
   it("roundtrips bytes with layout (inline framing)", () => {
@@ -198,23 +198,23 @@ describe("array items", () => {
   const element = { binary: "uint", size: 2 } as const;
 
   it("roundtrips fixed-length arrays", () => {
-    roundtrip({ binary: "array", length: 2, layout: element } as const, [1, 2], "00010002");
+    roundtrip({ binary: "array", length: 2, layout: element }, [1, 2], "00010002");
   });
 
   it("roundtrips count-prefixed arrays", () => {
     roundtrip(
-      { binary: "array", length: { binary: "uint", size: 1 }, layout: element } as const,
+      { binary: "array", length: { binary: "uint", size: 1 }, layout: element },
       [1, 2, 3],
       "03000100020003",
     );
   });
 
   it("roundtrips flex arrays", () => {
-    roundtrip({ binary: "array", layout: element } as const, [1, 2], "00010002");
+    roundtrip({ binary: "array", layout: element }, [1, 2], "00010002");
   });
 
   it("rejects length mismatches", () => {
-    assert.throws(() => serialize({ binary: "array", length: 2, layout: element } as const,
+    assert.throws(() => serialize({ binary: "array", length: 2, layout: element },
       [1] as any));
   });
 });
@@ -394,13 +394,13 @@ describe("packed items", () => {
 
   it("rejects unaligned layouts and width overflows", () => {
     assert.throws(() => calcStaticSize(
-      { binary: "packed", layout: { a: { binary: "uint", bits: 3 } } } as const),
+      { binary: "packed", layout: { a: { binary: "uint", bits: 3 } } }),
       /byte-aligned/);
     assert.throws(() => serialize(
-      { binary: "packed", layout: { a: { binary: "uint", bits: 8 } } } as const,
+      { binary: "packed", layout: { a: { binary: "uint", bits: 8 } } },
       { a: 256 } as any));
     assert.throws(() => calcStaticSize(
-      { binary: "packed", size: 1, layout: { a: { binary: "uint", bits: 16 } } } as const),
+      { binary: "packed", size: 1, layout: { a: { binary: "uint", bits: 16 } } }),
       /too small/);
   });
 
@@ -726,7 +726,7 @@ describe("deserialize modes", () => {
 
   it("rejects trailing bytes when consuming all", () => {
     assert.throws(() =>
-      deserialize({ binary: "uint", size: 2 } as const, new Uint8Array([0, 5, 9])));
+      deserialize({ binary: "uint", size: 2 }, new Uint8Array([0, 5, 9])));
   });
 });
 
@@ -741,7 +741,7 @@ describe("fixed and custom on aggregates", () => {
     assert.equal(calcStaticSize(black), 3);
     assert.throws(() => deserialize(black, new Uint8Array([0, 0, 1])), /mismatch/);
     //a manual length disagreeing with the constant is caught at first use
-    assert.throws(() => serialize({ ...rgb, fixed: [0, 0] } as const, undefined),
+    assert.throws(() => serialize({ ...rgb, fixed: [0, 0] }, undefined),
       /array length mismatch: layout length: 3, data length: 2/);
 
     const prefixed = { ...arrayItem(u8, { length: u8 }), fixed: [7, 8] } as const;
@@ -749,7 +749,7 @@ describe("fixed and custom on aggregates", () => {
     assert.equal(calcStaticSize(prefixed), 3);
     assert.throws(() => deserialize(prefixed, new Uint8Array([3, 7, 8, 9])), /length mismatch/);
 
-    roundtrip({ ...rgb, fixed: [0, 0, 0], as: "black" } as const, "black", "000000");
+    roundtrip({ ...rgb, fixed: [0, 0, 0], as: "black" }, "black", "000000");
   });
 
   it("converts an array - a count prefix measures the raw sequence", () => {
@@ -770,7 +770,7 @@ describe("fixed and custom on aggregates", () => {
     assert.throws(() => deserialize(pong7, new Uint8Array([2, 8])), /mismatch/);
     assert.throws(() => deserialize(pong7, new Uint8Array([1, 7])), /mismatch/);
 
-    roundtrip({ ...cmd, fixed: { cmd: "ping" }, as: "ping!" } as const, "ping!", "01");
+    roundtrip({ ...cmd, fixed: { cmd: "ping" }, as: "ping!" }, "ping!", "01");
   });
 
   it("converts a switch", () => {

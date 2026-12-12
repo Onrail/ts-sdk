@@ -16,7 +16,7 @@ const _struct = <K extends KindWithAtomic>(kind: K, amt: Amount<K>) => {
 };
 
 const _switch = <K extends KindWithAtomic>(kind: K, amt: Amount<K>) => {
-  const cmds = switchItem("name", { binary: "uint", size: 1 } as const, [
+  const cmds = switchItem("name", { binary: "uint", size: 1 }, [
     [0x10, "transfer", { to: addr, value: amountItem(8, kind) }],
     [0x11, "pause",    {}],
   ]);

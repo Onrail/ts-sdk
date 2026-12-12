@@ -24,7 +24,11 @@ const expectFields = <const F extends RoArray<string>>(
   return out as { [N in F[number]]: string };
 };
 
-const namedKind = <K extends Kind>(candidates: MaybeArray<K>, name: string, tag: string): K => {
+const namedKind = <const K extends Kind>(
+  candidates: MaybeArray<K>,
+  name:       string,
+  tag:        string,
+): K => {
   const kind = (isArray(candidates) ? candidates : [candidates]).find(k => k.name === name);
   if (!kind)
     throw new Error(`No candidate kind named "${name}" for ${tag}`);

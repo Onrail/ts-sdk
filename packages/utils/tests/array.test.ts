@@ -53,7 +53,7 @@ describe("mapTo", () => {
   });
 
   it("preserves tuple structure and works on scalars", () => {
-    assert.deepEqual(mapTo([1, 2, 3] as const)(x => x.toString()), ["1", "2", "3"]);
+    assert.deepEqual(mapTo([1, 2, 3])(x => x.toString()), ["1", "2", "3"]);
     assert.equal(mapTo(1)(x => x.toString()), "1");
   });
 
@@ -66,7 +66,7 @@ describe("mapTo", () => {
 
 describe("entries / valueIndexEntries", () => {
   it("entries pairs index with value", () => {
-    assert.deepEqual(entries([10, 20, 30] as const), [[0, 10], [1, 20], [2, 30]]);
+    assert.deepEqual(entries([10, 20, 30]), [[0, 10], [1, 20], [2, 30]]);
   });
   it("valueIndexEntries pairs value with index", () => {
     assert.deepEqual(valueIndexEntries(["a", "b"]), [["a", 0], ["b", 1]]);
@@ -80,7 +80,7 @@ describe("transformations", () => {
   // while the runtime spliced it open; it now degrades to a plain array (pinned as `Flatten<[1, string[]]>` below).
   it("flatten splices runtime array elements", () => {
     const arr: string[] = ["a", "b"];
-    assert.deepEqual(flatten([1, arr] as const), [1, "a", "b"]);
+    assert.deepEqual(flatten([1, arr]), [1, "a", "b"]);
   });
   it("chunk (last chunk may be short)", () => {
     assert.deepEqual(chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
@@ -106,7 +106,7 @@ describe("transformations", () => {
   });
   it("pickWithOrder with runtime indexes", () => {
     const indexes: number[] = [1];
-    assert.deepEqual(pickWithOrder(["a", "b"] as const, indexes), ["b"]);
+    assert.deepEqual(pickWithOrder(["a", "b"], indexes), ["b"]);
   });
 });
 
@@ -141,8 +141,8 @@ describe("filterIndexes", () => {
     assert.deepEqual(removed, [2, 3]);
   });
   it("degrades to a plain array for possible rather than supplied indexes", () => {
-    const some = (indexes: (0 | 1)[]) => filterIndexes([10, 20] as const, indexes);
-    const one = (index: 0 | 1) => filterIndexes([10, 20] as const, index);
+    const some = (indexes: (0 | 1)[]) => filterIndexes([10, 20], indexes);
+    const one = (index: 0 | 1) => filterIndexes([10, 20], index);
     pinEq<ReturnType<typeof some>, (10 | 20)[]>(true);
     pinEq<ReturnType<typeof one>, (10 | 20)[]>(true);
     assert.deepEqual([some([]), one(0)], [[], [10]]);

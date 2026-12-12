@@ -305,7 +305,7 @@ export type FilterIndexes<A extends RoArray, I extends IndexEs, FilterOut extend
 export const filterIndexes = <
   const T extends RoArray,
   const I extends MaybeArray<number>,
-  const E extends boolean = false,
+        E extends boolean = false,
 >(arr: T, indexes: I, ...[exclude]: OptionalArg<E>) => {
   const indexSet = new Set(isArray(indexes) ? indexes : [indexes]);
   return arr.filter((_, i) =>

@@ -122,7 +122,7 @@ export const createCurried = <const KS extends KindWithAtomic | undefined>(
     M extends typeof nativeMint ? AmountOrAtomic<KS> : AmountOrAtomic<KT>;
 
   const createTokenAccount = <
-    const M extends Address,
+          M  extends Address,
     const KT extends KindWithAtomic | undefined = undefined,
   >(
     address: Address,
@@ -172,7 +172,7 @@ export const createCurried = <const KS extends KindWithAtomic | undefined>(
   };
 
   const createAta = <
-    const M extends Address,
+          M extends Address,
     const KT extends KindWithAtomic | undefined = undefined,
   >(
     owner:   Address,

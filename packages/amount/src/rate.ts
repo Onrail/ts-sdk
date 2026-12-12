@@ -85,28 +85,28 @@ export class _Rate<NK extends Kind, DK extends Kind> {
     return _Rate.checkedNew(ratio, numAmount.kind as NK, denKind);
   }
 
-  static hasNum<R extends Rate<Kind, Kind>, K extends CandidateKinds<R["num"]>>(
+  static hasNum<R extends Rate<Kind, Kind>, const K extends CandidateKinds<R["num"]>>(
     rate:    R,
     numKind: K,
   ): rate is NarrowTo<R, Rate<K, Kind>> {
     return sameKind(rate.num, numKind);
   }
 
-  static hasDen<R extends Rate<Kind, Kind>, K extends CandidateKinds<R["den"]>>(
+  static hasDen<R extends Rate<Kind, Kind>, const K extends CandidateKinds<R["den"]>>(
     rate:    R,
     denKind: K,
   ): rate is NarrowTo<R, Rate<Kind, K>> {
     return sameKind(rate.den, denKind);
   }
 
-  static allHaveNum<R extends Rate<Kind, Kind>, K extends CandidateKinds<R["num"]>>(
+  static allHaveNum<R extends Rate<Kind, Kind>, const K extends CandidateKinds<R["num"]>>(
     rates:   RoArray<R>,
     numKind: K,
   ): rates is RoArray<NarrowTo<R, Rate<K, Kind>>> {
     return rates.every(rate => sameKind(rate.num, numKind));
   }
 
-  static allHaveDen<R extends Rate<Kind, Kind>, K extends CandidateKinds<R["den"]>>(
+  static allHaveDen<R extends Rate<Kind, Kind>, const K extends CandidateKinds<R["den"]>>(
     rates:   RoArray<R>,
     denKind: K,
   ): rates is RoArray<NarrowTo<R, Rate<Kind, K>>> {
@@ -288,8 +288,8 @@ export class _Rate<NK extends Kind, DK extends Kind> {
   }
 
   private static checkedNew<
-    NK extends Kind,
-    DK extends Kind,
+    const NK extends Kind,
+    const DK extends Kind,
   >(ratio: Rational, num: NK, den: DK): Rate<NK, DK> {
     if (sameKind(num, den))
       throw new Error(`Must be distinct kinds: ${num.name} vs ${den.name}`);

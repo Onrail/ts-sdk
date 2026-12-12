@@ -223,7 +223,7 @@ describe("layout items", () => {
   });
 
   it("cEnumItem maps names to their index", () => {
-    const item = cEnumItem(["a", "b", "c"] as const);
+    const item = cEnumItem(["a", "b", "c"]);
     assert.deepStrictEqual(serialize(item, "c"), Uint8Array.from([2]));
     assert.strictEqual(deserialize(item, Uint8Array.from([1])), "b");
     assert.throws(() => deserialize(item, Uint8Array.from([3])), /Invalid enum value/);

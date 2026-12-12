@@ -120,7 +120,7 @@ const shapedType = (shape: AbiShape, layout: Layout): AbiType =>
 
 //a type whose layout does not fit its shape is rejected where the type is made: the node is
 //  built for its throw alone
-const fitted = <A extends AbiType>(type: A): A => {
+const fitted = <const A extends AbiType>(type: A): A => {
   abiNode(type.shape, type.layout);
   return type;
 };
@@ -546,7 +546,7 @@ export interface AbiWith<Voc extends AbiVocabulary> {
   //  that tells a layout from a name stays unresolved while the layout has an open type
   //  parameter (an amount item whose kind is one)
   abiEncodedItem<const S extends AbiEncodable>(source: S): AbiEncodedItem<S>;
-  abiEncodedItem<const A extends AbiName<Voc>>(name: A): AbiEncodedItem<AbiTypeOf<A, Voc>>;
+  abiEncodedItem<A extends AbiName<Voc>>(name: A): AbiEncodedItem<AbiTypeOf<A, Voc>>;
 
   //a row without an output has a signature of its own, instead of an optional output of type
   //  `R extends AbiEncodable | undefined = undefined`, because TypeScript drops the default as
@@ -567,7 +567,7 @@ export interface AbiWith<Voc extends AbiVocabulary> {
   abiFunction<
     const N extends FuncName,
     const P extends AbiParamsLike<Voc>,
-    const R extends AbiName<Voc>,
+          R extends AbiName<Voc>,
   >(name: N, params: P, output: R): FuncSpec<N, AbiParamsOf<P, Voc>, AbiTypeOf<R, Voc>>;
 }
 
@@ -593,7 +593,7 @@ export const abiWith = <const Voc extends AbiVocabulary>(vocabulary: Voc): AbiWi
   };
   const toTypes = (params: AnyParams): AbiParams =>
     Object.fromEntries(Object.entries(params).map(([name, type]) => [name, toType(type)]));
-  const resolved = <S extends AbiEncodable | undefined>(source: S | string) =>
+  const resolved = <const S extends AbiEncodable | undefined>(source: S | string) =>
     typeof source === "string" ? toType(source) : source;
 
   return {

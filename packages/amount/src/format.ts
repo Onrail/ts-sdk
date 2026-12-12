@@ -6,7 +6,7 @@ import { type SegmentPair, findUnit, segment } from "./segmenting.js";
 const approxDigits = 3;
 const approxMark   = "≈";
 
-export function inUnit<K extends Kind>(
+export function inUnit<const K extends Kind>(
   kind:      K,
   stdVal:    Rational,
   symbol:    KindUnitSymbols<K>,
@@ -25,7 +25,7 @@ export function inUnit<K extends Kind>(
   return formatWithSymbol(value, decimals, unit, opts);
 }
 
-export function inUnitApprox<K extends Kind>(
+export function inUnitApprox<const K extends Kind>(
   kind:   K,
   stdVal: Rational,
   symbol: KindUnitSymbols<K>,

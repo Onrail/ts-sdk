@@ -127,7 +127,7 @@ describe("tryOr", () => {
   });
 
   it("should infer union return type", () => {
-    const safeParse = tryOr("oops" as const)((s: string) => JSON.parse(s) as number);
+    const safeParse = tryOr("oops")((s: string) => JSON.parse(s) as number);
     pinEq<ReturnType<typeof safeParse>, number | "oops">(true);
   });
 });

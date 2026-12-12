@@ -2,5 +2,5 @@
 import { merge } from "../../src/index.js";
 import { pinEq } from "../typeAssert.js";
 
-const merged = merge({} as { a?: 1 }, { a: "fallback" } as const);
+const merged = merge({} as { a?: 1 }, { a: "fallback" });
 pinEq<typeof merged, { a?: 1 | "fallback" }>(true);

@@ -1315,7 +1315,7 @@ describe("kind validation", () => {
       () => kind("Bad", [
         ["a", [{ symbols: [{ symbol: "x" }] }]],
         ["a", [{ symbols: [{ symbol: "y" }], scale: 2n }]],
-      ] as const),
+      ]),
       /Duplicate system/,
     );
   });
