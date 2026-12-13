@@ -1,4 +1,4 @@
-import type { RoUint8Array, RoArray, RoPair, Opts,
+import type { RoUint8Array, RoArray, RoPair, RoTriple, Opts,
               Merge, Get, GetOpt, Brand, Unbrand, OptionalArg } from "@onrail-xyz/utils";
 import { assertDistinct, capitalize,
          isUint8Array, merge, raise, tryOr, valueEquals } from "@onrail-xyz/utils";
@@ -148,7 +148,7 @@ type NamedSwitchRow<
   I extends VariantId   = VariantId,
   A extends unknown     = unknown,
   L extends VariantBody = VariantBody
-> = readonly [I, A, L];
+> = RoTriple<I, A, L>;
 type SwitchRow = UnnamedSwitchRow | NamedSwitchRow;
 
 //named rather than an inline `Readonly<{...}>`: a switch variant is the most-repeated
@@ -659,10 +659,10 @@ type OptionSwitch<T extends CustomizableBytes, A extends Struct, I extends IdIte
   readonly binary:   "switch",
   readonly id:       I,
   readonly tag:      "isSome",
-  readonly variants: readonly [
+  readonly variants: RoPair<
     NamedSwitchVariant<0, false, A                              >,
-    NamedSwitchVariant<1, true,  { readonly value: SomeBody<T> }>,
-  ],
+    NamedSwitchVariant<1, true,  { readonly value: SomeBody<T> }>
+  >,
 };
 type SomeBody   <T extends CustomizableBytes> = CustomizableBytesReturn<{}, T>;
 type OptionValue<T extends CustomizableBytes> = DeriveType<SomeBody<T>>;

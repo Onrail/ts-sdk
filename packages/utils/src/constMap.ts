@@ -24,7 +24,8 @@ import type { RoTuple2D, RoArray2D,
               IsRectangular, TupleZip, Cartesian, TuplePickWithOrder } from "./array.js";
 import { range, zip } from "./array.js";
 import { raise } from "./piping.js";
-import type { RoTuple, RoNeTuple, RoArray, RoPair, HeadTail, Widen, Function } from "./typing.js";
+import type { RoTuple, RoNeTuple, RoArray,
+              RoSingle, RoPair, HeadTail, Widen, Function } from "./typing.js";
 
 //symbol probably shouldn't be part of the union (but then our type isn't a superset of PropertyKey
 //  anymore which comes with its own set of headaches)
@@ -193,7 +194,7 @@ type SplitAndReorderKeyValueColumns<R extends CartesianSet, S extends Shape> =
 //  constituent element) if all leaves are indeed singletons, otherwise returns void
 type UnwrapValuesIfAllAreSingletons<M extends MappingEntries, D extends Depth[number]> =
   D extends 1
-  ? M extends infer IM extends MappingEntries<readonly [LeafValue]>
+  ? M extends infer IM extends MappingEntries<RoSingle<LeafValue>>
     ? [...{ [K in keyof IM]: K extends `${number}` ? [M[K][0], M[K][1][0][1]] : never }]
     : void
   : M extends infer IM extends MappingEntries<MappingEntries>
