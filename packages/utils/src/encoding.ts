@@ -53,12 +53,10 @@ export const base64 = {
 
   //fromBase64 skips ASCII whitespace anywhere in the input, payload interior included - that is
   //  the spec's intent, not a bug, so isValid stays the gate that keeps it out
-  decode: (input: string): Uint8Array => {
-    if (!base64.isValid(input))
-      throw new Error(`Invalid base64: ${preview(input)}`);
-
-    return Uint8Array.fromBase64(input, { lastChunkHandling: "strict" });
-  },
+  decode: (input: string): Uint8Array =>
+    base64.isValid(input)
+    ? Uint8Array.fromBase64(input, { lastChunkHandling: "strict" })
+    : raise(`Invalid base64: ${preview(input)}`),
 
   encode: (input: RoUint8Array): string =>
     input.toBase64(),
@@ -123,17 +121,13 @@ export const bignum = {
     return result;
   },
 
-  fromNumber: (input: number): bigint => {
-    if (!Number.isSafeInteger(input))
-      throw new Error(`Invalid cast: ${input} out of safe integer range`);
+  fromNumber: (input: number): bigint =>
+    Number.isSafeInteger(input)
+    ? BigInt(input)
+    : raise(`Invalid cast: ${input} out of safe integer range`),
 
-    return BigInt(input);
-  },
-
-  toNumber: (input: bigint): number => {
-    if (input < BigInt(Number.MIN_SAFE_INTEGER) || BigInt(Number.MAX_SAFE_INTEGER) < input)
-      throw new Error(`Invalid cast: ${input} out of safe integer range`);
-
-    return Number(input);
-  },
+  toNumber: (input: bigint): number =>
+    input < BigInt(Number.MIN_SAFE_INTEGER) || BigInt(Number.MAX_SAFE_INTEGER) < input
+    ? raise(`Invalid cast: ${input} out of safe integer range`)
+    : Number(input),
 };

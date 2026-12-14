@@ -306,9 +306,10 @@ export const fieldsNode = (fields: RoArray<NodeField>): AbiNode =>
 //  head. A dynamic tuple is an offset to a tail of its own, so it is rejected
 export const memberNode = (name: string, shape: AbiShape | undefined, layout: Layout): AbiNode => {
   const node = abiNode(shape, layout);
-  return shape === undefined || !isInline(shape) || isStatic(node)
-    ? node
-    : raise(`abi: ${name} spans the types ${shape.spelling}, which must all be static`);
+  if (shape !== undefined && isInline(shape) && !isStatic(node))
+    throw new Error(`abi: ${name} spans the types ${shape.spelling}, which must all be static`);
+
+  return node;
 };
 
 export const structNode = (shape: ShapeOf<"tuple"> | undefined, struct: Struct): AbiNode => {

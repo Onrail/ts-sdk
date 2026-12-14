@@ -126,7 +126,8 @@ const decodeValue = (value: unknown, codecs: CodecArray): unknown =>
       [escapedTypeKey.test(key) ? key.slice(1) : key, decodeValue(item, codecs)]
     ));
 
-// ---- Codecs for the types this package can speak for ----
+// ---- Codecs for our types ----
+
 //tags are the type's own name; kind-aware codecs (Amount, Rate, ...) live with their types
 
 //a payload is decoded before its codec sees it, so it can hold values plain JSON cannot print

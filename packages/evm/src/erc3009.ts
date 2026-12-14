@@ -48,7 +48,7 @@ export const erc3009Events = [
   sigVariant("AuthorizationCanceled", used),
 ] as const;
 
-// ---- EIP-3009 Authorization Messages ----
+// ---- EIP-3009 authorization messages ----
 
 const authorizationType = [
   { name: "from",        type: "address" },

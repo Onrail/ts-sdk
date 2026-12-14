@@ -10,6 +10,7 @@ const readByte = (bytes: RoUint8Array, offset: number): number =>
   bytes[offset] ?? raise(`unexpected end of data at offset ${offset}`);
 
 // ---- base-128 varints ----
+
 //7 value bits per byte, least significant group first; a set msb means "more bytes follow".
 //Deserialization is strict on both axes: values must fit maxBits, and encodings must be
 //  minimal (no trailing zero group), keeping decode injective - Solana's validator rejects
@@ -73,6 +74,7 @@ export const leb128 = leb128Codec(64);
 export const compactU16 = leb128Codec(16);
 
 // ---- RLP ----
+
 //One length-header scheme covers strings (base 0x80) and lists (base 0xc0): tags
 //  base .. base+55 encode the length directly ("short form"); tag base+55+w announces
 //  the length as w minimal big-endian bytes ("long form" - canonical only for
@@ -196,19 +198,17 @@ export const rlpBytes = codecItem({
 
 //RLP integer: an RLP string holding the minimal big-endian representation
 const rlpUintConversion: Conversion<RoUint8Array, bigint> = {
-  to: (raw: RoUint8Array): bigint => {
+  to: (raw: RoUint8Array): bigint =>
     //also rejects the lone 0x00: a valid RLP string, but zero is the empty string as an integer
-    if (raw[0] === 0)
-      throw new Error(`non-canonical RLP integer: leading zero bytes`);
-
-    return bignum.fromBytes(raw, true);
-  },
-  from: (value: bigint): RoUint8Array => {
-    if (value < 0n)
-      throw new Error(`RLP integers are unsigned, got: ${value}`);
-
-    return value === 0n ? new Uint8Array([]) : bignum.toBytes(value);
-  },
+    raw[0] === 0
+    ? raise(`non-canonical RLP integer: leading zero bytes`)
+    : bignum.fromBytes(raw, true),
+  from: (value: bigint): RoUint8Array =>
+    value > 0n
+    ? bignum.toBytes(value)
+    : value === 0n
+    ? new Uint8Array([])
+    : raise(`RLP integers are unsigned, got: ${value}`),
 };
 
 export const rlpUint = { ...rlpBytes, custom: rlpUintConversion } as const;

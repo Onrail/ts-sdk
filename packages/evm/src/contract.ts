@@ -37,12 +37,13 @@ export const toViemTx = (tx: ContractTx): ViemTx => ({
 });
 
 // ---- Contracts from specs ----
-// A spec is a tuple of `abiFunction` rows. `contractFromSpec` gives each row a method that takes
-//   the params' values under the params' names; the signature and the calldata item (`callItem`)
-//   derive from the params.
-// A method returns the call: its target and its calldata, and with them the item that reads what
-//   the function returns where the row has an output. Whether the call is run in a query or sent
-//   in a transaction is its user's business, not the spec's.
+
+//A spec is a tuple of `abiFunction` rows. `contractFromSpec` gives each row a method that takes
+//  the params' values under the params' names; the signature and the calldata item (`callItem`)
+//  derive from the params.
+//A method returns the call: its target and its calldata, and with them the item that reads what
+//  the function returns where the row has an output. Whether the call is run in a query or sent
+//  in a transaction is its user's business, not the spec's.
 
 export type ContractSpec = RoTuple<FuncSpec>;
 

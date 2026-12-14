@@ -1,5 +1,5 @@
 import type { Function, OptionalArg } from "@onrail-xyz/utils";
-import { bignum } from "@onrail-xyz/utils";
+import { bignum, raise } from "@onrail-xyz/utils";
 import type { Item, Conversion, NumSizeToPrimitive } from "@onrail-xyz/binary-layout";
 import { checkFitsInBits, numberMaxSize, withCustom } from "@onrail-xyz/binary-layout";
 import type { Rationalish, Kind,
@@ -119,11 +119,10 @@ export function amountItem<S extends number, const K extends Kind>(
   const custom = {
     to:   (val:    NumSizeToPrimitive<S>): Amount<K> =>
             Amount.from(transform.to(val), kind, unitSymbol),
-    from: (amount: Amount<K>): NumSizeToPrimitive<S> => {
-      if (!sameKind(amount.kind, kind))
-        throw new Error(`Kind mismatch: item holds ${kind.name}, got ${amount.kind.name}`);
-      return transform.from(amount.in(unitSymbol) as Rational);
-    },
+    from: (amount: Amount<K>): NumSizeToPrimitive<S> =>
+            sameKind(amount.kind, kind)
+            ? transform.from(amount.in(unitSymbol) as Rational)
+            : raise(`Kind mismatch: item holds ${kind.name}, got ${amount.kind.name}`),
   };
 
   return { binary: "uint", size, custom } as any;

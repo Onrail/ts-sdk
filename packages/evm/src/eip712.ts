@@ -8,7 +8,7 @@ import { keccak256 } from "./hashing.js";
 import type { BytesNItem } from "./layouting.js";
 import { wordSize, abiAddressItem, abiBoolItem, uint256Item, bytesNItem } from "./layouting.js";
 
-// ---- EIP-712 Types ----
+// ---- EIP-712 types ----
 
 export type Eip712Field = { readonly name: string; readonly type: string };
 
@@ -89,12 +89,13 @@ export const toViemTypedData = <T>(value: T): ViemTypedData<T> => (
 ) as ViemTypedData<T>;
 
 // ---- encodeData ----
-// A struct's encodeData puts each atomic field on a word, in field order, so a layout spelled
-//   from the field list serializes a message to exactly those bytes and reads one back - which
-//   is how a message is derived from data that already has a word-per-field layout. A dynamic
-//   (`bytes`, `string`), array or struct-typed field takes a word too, but holding a hash this
-//   layout does not compute, so such a field is rejected. Values ride at word width: a `uint8`
-//   field's range is its composer's to keep.
+
+//A struct's encodeData puts each atomic field on a word, in field order, so a layout spelled
+//  from the field list serializes a message to exactly those bytes and reads one back - which
+//  is how a message is derived from data that already has a word-per-field layout. A dynamic
+//  (`bytes`, `string`), array or struct-typed field takes a word too, but holding a hash this
+//  layout does not compute, so such a field is rejected. Values ride at word width: a `uint8`
+//  field's range is its composer's to keep.
 
 const int256Item = { binary: "int", size: wordSize } as const;
 
@@ -131,7 +132,7 @@ export const eip712EncodeDataLayout =
   <const F extends RoArray<Eip712Field>>(fields: F): Eip712EncodeDataLayout<F> =>
     Object.fromEntries(fields.map(f => [f.name, wordItem(f.type)])) as Eip712EncodeDataLayout<F>;
 
-// ---- Domain Separator ----
+// ---- Domain separator ----
 
 //the domain's type as viem derives it - the fields present, in the standard's order - so a message
 //  composed with it hashes identically on both sides
@@ -182,11 +183,11 @@ const matchesHash =
   <const L extends Layout>(layout: L, candidate: DeriveType<L>, expected: RoUint8Array) =>
     bytes.equals(keccak256(serialize(layout, candidate)), expected);
 
-// ---- Domain Resolution ----
+// ---- Domain resolution ----
 
-// Reconstructs the domain of tokens that only expose DOMAIN_SEPARATOR() by brute-forcing the
-// version field against the on-chain hash. Covers the { name, chainId, verifyingContract } domain
-// with an optional version, i.e. everything that follows EIP-2612's reference implementation.
+//Reconstructs the domain of tokens that only expose DOMAIN_SEPARATOR() by brute-forcing the
+//  version field against the on-chain hash. Covers the { name, chainId, verifyingContract } domain
+//  with an optional version, i.e. everything that follows EIP-2612's reference implementation.
 
 const typicalDomainFields = ["name", "chainId", "verifyingContract"] as const;
 const unversionedLayout   = separatorLayout(typicalDomainFields);

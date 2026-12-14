@@ -327,7 +327,8 @@ const callCodec = (name: string, params: AbiParams) =>
 
 //A row of a contract spec: a function's name, its params and, where what it returns is to be
 //  read, its output.
-//  Solidity overloads share an ABI name, so a row whose method key must differ from it names
+
+//Solidity overloads share an ABI name, so a row whose method key must differ from it names
 //  both, key first: `["safeTransferFromWithData", "safeTransferFrom"]`
 export type FuncName = string | readonly [key: string, abiName: string];
 export type FuncKey<N extends FuncName> =
@@ -396,18 +397,16 @@ const variantRows = (
 //  variant's key, a name in Solidity's capitalization unless the variant states another; a
 //  consumer who wants uniform discriminants changes the case on their side. When encoding, the
 //  tag's value selects the variant
-export const sigSwitchItem = <T extends string>(idSize: number, tag: T): SigSwitcher<T> => {
-  if (!Number.isInteger(idSize) || idSize < 1 || idSize > wordSize)
-    throw new Error(`signature prefix size must be within [1, ${wordSize}], got ${idSize}`);
-
-  return <const V extends SigVariants>(variants: V) => {
+export const sigSwitchItem = <T extends string>(idSize: number, tag: T): SigSwitcher<T> =>
+  !Number.isInteger(idSize) || idSize < 1 || idSize > wordSize
+  ? raise(`signature prefix size must be within [1, ${wordSize}], got ${idSize}`)
+  : <const V extends SigVariants>(variants: V) => {
     const rows  = variantRows(tag, variants, paramsCoding).map(row =>
       ({ ...row, id: sigHashOf(row.funcSig).subarray(0, idSize) }));
     assertDistinct(...rows.map(row => hex.encode(row.id)));
     const byId  = new Map(rows.map(row => [hex.encode(row.id), row]));
     const byKey = new Map(rows.map(row => [row.key, row]));
     const rowOf = (value: any) => byKey.get(value[tag]) ?? raise(`unknown ${tag}: ${value[tag]}`);
-
     return {
       binary:  "codec",
       read:    (bytes, offset) => {
@@ -429,7 +428,6 @@ export const sigSwitchItem = <T extends string>(idSize: number, tag: T): SigSwit
       maxSize: idSize + Math.max(...rows.map(row => row.item.maxSize ?? Infinity)),
     } as SigSwitchItem<T, V>;
   };
-};
 
 // ---- Names ----
 

@@ -41,7 +41,9 @@ const signedWordItem = <const I extends Item>(item: I): SignedWordItem<I> => {
   const size = calcStaticSize(item)!;
   const bound = 1n << BigInt(size * 8 - 1);
   const checkBound = (wide: bigint) =>
-    -bound <= wide && wide < bound ? wide : raise(`${wide} does not fit an int${size * 8}`);
+    wide < -bound || bound <= wide
+    ? raise(`${wide} does not fit an int${size * 8}`)
+    : wide;
   const narrow = (word: bigint) => numSizeToPrimitive(checkBound(word), size) as DeriveType<I>;
   const widen = (value: unknown) => checkBound(BigInt(value as number | bigint));
 
@@ -70,15 +72,13 @@ type PaddedItem<I extends Item> =
 //a padded word surfaces exactly the item's value, so an item that surfaces none - one of fixed
 //  value, `as` included, since `as` carries `fixed` by construction - has no word form: it would
 //  leave the padded struct with nothing to unwrap to
-const paddedItem = <const I extends Item>(item: I): PaddedItem<I> => {
-  if (calcStaticSize(item) === null || hasFixed(item))
-    throw new Error("a padded item must be statically sized and surface a value");
-
-  return (item.binary === "int"
+const paddedItem = <const I extends Item>(item: I): PaddedItem<I> =>
+  calcStaticSize(item) === null || hasFixed(item)
+  ? raise("a padded item must be statically sized and surface a value")
+  : (item.binary === "int"
     ? signedWordItem(item)
     : unwrapSingleton({ _padding: wordPadding(item), item })
   ) as PaddedItem<I>;
-};
 
 //a generated wire-only field leads with an underscore - `_padding`, `_selector` - which keeps
 //  it out of the namespace a spec's own fields are usually spelled in; one spelled there anyway

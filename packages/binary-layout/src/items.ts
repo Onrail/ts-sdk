@@ -593,23 +593,20 @@ const nicheConversion = <R extends CarrierRaw<Carrier>, S, const N extends Niche
   );
   const nicheOf = (raw: R) => mapping.find(([, nicheRaw]) => valueEquals(nicheRaw, raw));
   const valueToRaw = new Map<unknown, R>(mapping);
+  const carrierRaw = (value: unknown): R => {
+    const raw   = customFrom(carrier, value);
+    const niche = reserved ? nicheOf(raw) : undefined;
+    if (niche !== undefined)
+      throw new Error(`${String(value)} is the niche of ${String(niche[0])}`);
+
+    return raw;
+  };
   return {
     to: raw => {
       const niche = nicheOf(raw);
       return niche !== undefined ? niche[0] as N[number][0] : customTo(carrier, raw);
     },
-    from: value => {
-      if (valueToRaw.has(value))
-        return valueToRaw.get(value)!;
-
-      const raw = customFrom(carrier, value);
-      if (reserved) {
-        const niche = nicheOf(raw);
-        if (niche !== undefined)
-          throw new Error(`${String(value)} is the niche of ${String(niche[0])}`);
-      }
-      return raw;
-    },
+    from: value => valueToRaw.get(value) ?? carrierRaw(value),
   };
 };
 
@@ -774,11 +771,9 @@ export const utf8Conversion: Conversion<RoUint8Array, string> = {
   to:   (encoded: RoUint8Array): string => textDecoder.decode(encoded as Uint8Array),
   //explicitly annotated: TextEncoder.encode's inferred return type is Node-namespaced and would
   //  leak into the emitted declarations, breaking consumers without @types/node
-  from: (decoded: string): RoUint8Array => {
+  from: (decoded: string): RoUint8Array =>
     //TextEncoder never throws - it silently encodes lone surrogates as U+FFFD
-    if (!decoded.isWellFormed())
-      throw new Error(`string is not well-formed UTF-16 (contains lone surrogates)`);
-
-    return textEncoder.encode(decoded);
-  },
+    decoded.isWellFormed()
+    ? textEncoder.encode(decoded)
+    : raise(`string is not well-formed UTF-16 (contains lone surrogates)`),
 };

@@ -6,14 +6,6 @@ import { pipe, identity, raise, tap, tryOr, map, fallback, ensure,
 import type { Nullish } from "../src/typing.js";
 import { pinEq, typeOnly } from "./typeAssert.js";
 
-// ---------------------------------------------------------------------------
-// Type-level helpers
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// pipe
-// ---------------------------------------------------------------------------
-
 describe("pipe", () => {
   it("should compose functions left-to-right", () => {
     const inc = (n: number) => n + 1;
@@ -51,10 +43,6 @@ describe("pipe", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// identity
-// ---------------------------------------------------------------------------
-
 describe("identity", () => {
   it("should return its input unchanged", () => {
     assert.equal(identity(42), 42);
@@ -64,10 +52,6 @@ describe("identity", () => {
     assert.equal(identity(obj), obj);
   });
 });
-
-// ---------------------------------------------------------------------------
-// raise
-// ---------------------------------------------------------------------------
 
 describe("raise", () => {
   it("should wrap a string in an Error", () => {
@@ -86,10 +70,6 @@ describe("raise", () => {
     assert.throws(() => fn(-1), { message: "not positive" });
   });
 });
-
-// ---------------------------------------------------------------------------
-// tap
-// ---------------------------------------------------------------------------
 
 describe("tap", () => {
   it("should execute side effect and return original value", () => {
@@ -111,10 +91,6 @@ describe("tap", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// tryOr
-// ---------------------------------------------------------------------------
-
 describe("tryOr", () => {
   it("should return the function result on success", () => {
     const safeParse = tryOr(null)((s: string) => JSON.parse(s));
@@ -131,10 +107,6 @@ describe("tryOr", () => {
     pinEq<ReturnType<typeof safeParse>, number | "oops">(true);
   });
 });
-
-// ---------------------------------------------------------------------------
-// map
-// ---------------------------------------------------------------------------
 
 describe("map", () => {
   it("should apply fn when value is non-nullish", () => {
@@ -173,10 +145,6 @@ describe("map", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// fallback
-// ---------------------------------------------------------------------------
-
 describe("fallback", () => {
   it("should return input when non-nullish", () => {
     assert.equal(fallback(0)(42), 42);
@@ -197,10 +165,6 @@ describe("fallback", () => {
     assert.equal(fn(-1), 0);
   });
 });
-
-// ---------------------------------------------------------------------------
-// ensure
-// ---------------------------------------------------------------------------
 
 describe("ensure", () => {
   it("should return value when predicate passes", () => {
@@ -252,10 +216,6 @@ describe("ensure", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// forbid
-// ---------------------------------------------------------------------------
-
 describe("forbid", () => {
   it("should return value when predicate is false", () => {
     assert.equal(forbid(5, (n: number) => n === 0), 5);
@@ -285,10 +245,6 @@ describe("forbid", () => {
     assert.throws(() => fn("z"), { message: "not found" });
   });
 });
-
-// ---------------------------------------------------------------------------
-// predicates
-// ---------------------------------------------------------------------------
 
 describe("predicates", () => {
   it("isUndefined", () => {
@@ -345,10 +301,6 @@ describe("predicates", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// succeeds / throws
-// ---------------------------------------------------------------------------
-
 describe("succeeds / throws", () => {
   it("succeeds returns true when fn does not throw", () => {
     assert(succeeds(() => 42));
@@ -366,10 +318,6 @@ describe("succeeds / throws", () => {
     assert(!throws(() => 42));
   });
 });
-
-// ---------------------------------------------------------------------------
-// throwOnUndefined / throwOnNullish
-// ---------------------------------------------------------------------------
 
 describe("throwOnUndefined", () => {
   it("should return value when defined", () => {
@@ -409,10 +357,6 @@ describe("throwOnNullish", () => {
     );
   });
 });
-
-// ---------------------------------------------------------------------------
-// Type-level: pipe composition types
-// ---------------------------------------------------------------------------
 
 // Verify Pipe infers correct composed types
 {

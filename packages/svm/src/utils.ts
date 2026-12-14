@@ -4,7 +4,7 @@ import { AccountRole, pipe, createTransactionMessage, isOffCurveAddress,
          setTransactionMessageFeePayer, appendTransactionMessageInstructions } from "@solana/kit";
 import type { RoArray, RoPair, RoUint8Array,
               MaybeArray, If, AnyExtend, OptionalArg } from "@onrail-xyz/utils";
-import { isArray, bytes, utf8 } from "@onrail-xyz/utils";
+import { isArray, bytes, utf8, raise } from "@onrail-xyz/utils";
 import type { Layout, DeriveType } from "@onrail-xyz/binary-layout";
 import { serialize } from "@onrail-xyz/binary-layout";
 import type { KindWithAtomic } from "@onrail-xyz/amount";
@@ -109,8 +109,6 @@ const calcRawPda = (seedsBytes: RoUint8Array, bump: number, programId: Address) 
 const toAddress = (rawAddress: RoUint8Array): Address =>
   base58.encode(rawAddress) as Address;
 
-// ----
-
 const discriminatorTypeConverter = {
   instruction: "global",
   account:     "account",
@@ -129,24 +127,18 @@ export const discriminatorOf = (type: DiscriminatorType, name: string) =>
 //  entirely beyond me.
 export const anchorEmitCpiDiscriminator = discriminatorOf("anchor", "event").reverse();
 
-// ----
-
 //the standard rent parameters, unchanged since genesis: 3480 lamports per byte-year, exemption
 //  at two years, 128 bytes of per-account overhead. A cluster with other parameters wants the
 //  RPC's getMinimumBalanceForRentExemption instead
 const _minimumBalanceForRentExemption = <
   const KS extends KindWithAtomic | undefined,
->(size: number, ...solKind: OptionalArg<KS>): LamportsType<KS> => {
-  if (!Number.isSafeInteger(size) || size < 0)
-    throw new Error(`account size must be a non-negative integer, got ${size}`);
-
-  return fromAtomicIfKind(BigInt(emptyAccountSize + size) * lamportsPerByte, ...solKind) as any;
-};
+>(size: number, ...solKind: OptionalArg<KS>): LamportsType<KS> =>
+  !Number.isSafeInteger(size) || size < 0
+  ? raise(`account size must be a non-negative integer, got ${size}`)
+  : fromAtomicIfKind(BigInt(emptyAccountSize + size) * lamportsPerByte, ...solKind) as any;
 export const minimumBalanceForRentExemption:
   & typeof _minimumBalanceForRentExemption<undefined>
   & typeof _minimumBalanceForRentExemption = _minimumBalanceForRentExemption;
-
-// ----
 
 export type Ix = Required<Instruction>;
 export const composeIx = <const L extends Layout>(
