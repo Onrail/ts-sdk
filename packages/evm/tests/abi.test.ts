@@ -7,7 +7,7 @@ import type { RoUint8Array } from "@onrail-xyz/utils";
 import { utf8, hex, bytes } from "@onrail-xyz/utils";
 import type { DeriveType, Layout, CodecItem } from "@onrail-xyz/binary-layout";
 import { serialize, deserialize,
-         calcStaticSize, boolItem, withCustom } from "@onrail-xyz/binary-layout";
+         calcStaticSize, boolItem, switchItem, withCustom } from "@onrail-xyz/binary-layout";
 import type { Amount } from "@onrail-xyz/amount";
 import { type UsdcKind, Usdc, usdc } from "@onrail-xyz/common";
 import { keccak256 } from "../src/hashing.js";
@@ -1075,6 +1075,79 @@ describe("a param's type decides the shape of its encoding", () => {
     );
     assert.deepStrictEqual(serialize(item, { n: 7n, data: hex.decode("c0ffee") }), expected);
     assert.deepStrictEqual(deserialize(item, expected), { n: 7n, data: hex.decode("c0ffee") });
+  });
+
+  it("takes an item that is no struct under a static type whose words it fills", () => {
+    //a class switch: which kind the second word's amount has rides on the first word
+    const sided = switchItem("side", uint256Item, [
+      [0n, "short", { size: paddedWordLayout({ binary: "uint", size: 2 }) }],
+      [1n, "long",  { size: uint256Item                                   }],
+    ]);
+    const item = abiEncodedItem(abiType("bool,uint256", sided));
+    for (const [id, value] of [[0, { side: "short", size: 77 }],
+                               [1, { side: "long",  size: 77n }]] as const) {
+      const expected = viemEncode([{ type: "bool" }, { type: "uint256" }], [id === 1, 77n]);
+      assert.deepStrictEqual(serialize(item, value), expected);
+      assert.deepStrictEqual(deserialize(item, expected), value);
+    }
+
+    const blob = { binary: "bytes", size: 2 * wordSize } as const;
+    const data = Uint8Array.from({ length: 2 * wordSize }, (_, i) => i);
+    for (const type of ["(uint256,uint256)", "bytes32[2]"])
+      assert.deepStrictEqual(serialize(abiEncodedItem(abiType(type, blob)), data), data);
+
+    const making = (type: string, layout: Layout) => () => abiType(type, layout);
+    assert.throws(making("(uint256,uint256,bool)", blob), /over a bytes item/);
+    assert.throws(making("(uint256,bytes)",        blob), /over a bytes item/);
+    assert.throws(making("bytes32[]",              blob), /over a bytes item/);
+  });
+
+  it("nests such an item in a tuple, in an array and in another such item", () => {
+    const sided = switchItem("side", uint256Item, [
+      [0n, "short", { size: paddedWordLayout({ binary: "uint", size: 2 }) }],
+      [1n, "long",  { size: uint256Item                                   }],
+    ]);
+    const pair  = { type: "tuple", components: [{ type: "bool" }, { type: "uint256" }] };
+    const short = { side: "short", size: 77  } as const;
+    const long  = { side: "long",  size: 78n } as const;
+    const check = (type: string, layout: Layout, value: unknown, expected: RoUint8Array) => {
+      const item: Layout = abiEncodedItem(abiType(type, layout));
+      assert.deepStrictEqual(serialize(item, value), expected);
+      assert.deepStrictEqual(deserialize(item, expected), value);
+    };
+
+    check(
+      "(uint256,(bool,uint256))",
+      { n: uint256Item, position: sided },
+      { n: 5n, position: long },
+      viemEncode([{ type: "uint256" }, pair], [5n, [true, 78n]]),
+    );
+    for (const [type, layout] of [
+      ["(bool,uint256)[]",  { binary: "array", layout: sided            }],
+      ["(bool,uint256)[2]", { binary: "array", layout: sided, length: 2 }],
+    ] as const)
+      check(
+        type,
+        layout,
+        [short, long],
+        viemEncode([{ ...pair, type: type.replace("(bool,uint256)", "tuple") }], [
+          [[false, 77n], [true, 78n]],
+        ]),
+      );
+
+    //a switch over a switch: the outer type counts the inner one's words, however it groups them
+    const opened = switchItem("action", uint256Item, [
+      [0n, "close", { until:    uint256Item, price: uint256Item }],
+      [1n, "open",  { position: sided                           }],
+    ]);
+    const value = { action: "open", position: short };
+    for (const [type, viemTypes, viemValues] of [
+      ["bool,bool,uint256",     [{ type: "bool" }, { type: "bool" }, { type: "uint256" }],
+                                [true, false, 77n]                                        ],
+      ["(bool,(bool,uint256))", [{ type: "tuple", components: [{ type: "bool" }, pair] }],
+                                [[true, [false, 77n]]]                                    ],
+    ] as const)
+      check(type, opened, value, viemEncode(viemTypes, viemValues));
   });
 
   //regression: a misfit surfaced only where a codec was first built, which for a spec is

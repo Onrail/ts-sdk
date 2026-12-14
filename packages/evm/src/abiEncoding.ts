@@ -102,10 +102,12 @@ const writeCount = (count: number, bytes: Uint8Array, offset: number) => {
 
 // ---- Leaves ----
 
-//A leaf encodes the bytes that binary-layout serializes a layout to. There are three:
+//A leaf encodes the bytes that binary-layout serializes a layout to. There are four:
 //  - `wordLeaf`, under a word type (`uint256`, `address`, `bytes4`): the bytes on one word,
 //    padded on the side the type says
 //  - `bytesLeaf`, under `bytes` or `string`: the bytes as the content of a Solidity `bytes`
+//  - `staticLeaf`, under a static tuple or array type: the bytes as they are, where the item
+//    has to be exactly as long as the type's encoding
 //  - without a type, `leafNode` picks from the item: `bytesLeaf` if its size depends on the
 //    value, and `wordsLeaf` if it does not - the bytes as they are on whole words, left-padded
 //    to one word if they are shorter
@@ -189,6 +191,24 @@ const bytesLeaf = (layout: Layout): AbiNode => {
       return end;
     },
   );
+};
+
+//the size a type is encoded in if it is static, NaN if it is dynamic
+const staticSizeOf = (shape: AbiShape): number =>
+  shape.kind === "word"
+  ? wordSize
+  : shape.kind === "bytes"
+  ? NaN
+  : shape.kind === "array"
+  ? (shape.length ?? NaN) * staticSizeOf(shape.element)
+  : shape.members.reduce((size, member) => size + staticSizeOf(member), 0);
+
+const staticLeaf = (shape: ShapeOf<"tuple" | "array">, item: Item): AbiNode => {
+  const size = staticSizeOf(shape);
+  if (calcStaticSize(item) !== size)
+    throw new Error(`abi: ${shape.spelling} over a ${item.binary} item`);
+
+  return serializedNode(bigEndian(item), size);
 };
 
 //a bytes item with a length prefix is a `bytesLeaf` even if its content has a static size, in
@@ -421,8 +441,10 @@ const ofKind = <K extends AbiShape["kind"]>(shape: AbiShape | undefined, kind: K
 
 //A stated type decides the shape and the layout supplies the content: a word type or `bytes`
 //  takes any layout's serialization, a tuple type needs a struct and an array type an array
-//  item. Without a type the layout's own structure is read: a struct is a tuple, an array item
-//  is `T[k]` if its length is a number and `T[]` otherwise, and any other item is a leaf
+//  item. A static tuple or array type also takes any other item that serializes to exactly the
+//  type's words. Without a type the layout's own structure is read: a struct is a tuple, an
+//  array item is `T[k]` if its length is a number and `T[]` otherwise, and any other item is a
+//  leaf
 export const abiNode = (shape: AbiShape | undefined, layout: Layout): AbiNode =>
   isItem(layout) && hasFixed(layout)
   ? fixedNode(shape, layout)
@@ -438,7 +460,7 @@ export const abiNode = (shape: AbiShape | undefined, layout: Layout): AbiNode =>
   ? convertedNode(layout, abiNode(shape, layout.layout))
   : shape === undefined
   ? leafNode(layout)
-  : raise(`abi: ${shape.spelling} over a ${layout.binary} item`);
+  : staticLeaf(shape, layout);
 
 //a codec item, since no layout can describe the encoding: a dynamic value is not encoded where
 //  its field stands but behind the heads of all its siblings, with an offset word in its place

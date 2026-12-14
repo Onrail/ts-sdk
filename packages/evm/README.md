@@ -291,6 +291,7 @@ What comes back is not a layout but one codec item, an `AbiEncodedItem` deriving
 - **`bytes` and `string`** take any layout: a word holding the length, then what the layout serializes to, zero-padded to whole words. A length prefix of a bytes item's own is not encoded, since the length word holds the same number.
 - **A tuple type** takes a struct, whose fields are the tuple's members in order, nested to any depth. A struct that carries a conversion — `withCustom(struct, …)`, which is a bytes item over the struct — is a tuple all the same.
 - **An array type** takes an array item, and says whether it is `T[k]` or `T[]`. An array item that states a numeric `length` is held to it either way, and a length prefix of its own is not encoded.
+- **A static tuple or array type** also takes any other item that serializes to exactly the type's words, and encodes it as those words. So a switch whose variants each fill the same two words is a `"bool,uint256"`: the first word decides how the second is read.
 
 So one layout encodes in as many ways as there are types for it:
 
