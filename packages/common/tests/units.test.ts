@@ -34,8 +34,8 @@ describe("unit scales", () => {
       ["1 KiB = 1024 bytes",       () => byte(1,     "KiB").in("byte"),              "1024"],
       ["1 TiB = 1024^4 bytes",     () => byte(1,     "TiB").in("byte"),     "1099511627776"],
       ["1 byte = 8 bits",          () => byte(1,    "byte").in("bit"),                  "8"],
-      ["1 x = 100 %",              () => percentage(1, "x").in("%"),                  "100"],
-      ["1 % = 100 bp",             () => percentage(1, "%").in("bp"),                 "100"],
+      ["1x = 100%",                () => percentage(1, "x").in("%"),                  "100"],
+      ["1% = 100 bp",              () => percentage(1, "%").in("bp"),                 "100"],
     ] as const;
 
     for (const [name, calc, expected] of cases)
@@ -101,8 +101,8 @@ describe("Tenor", () => {
 
   it("quotes rates per annum", () => {
     const apr = percentage(5).per(tenor(1, "year"));
-    assert.strictEqual(apr.toJSON(), "5 %/year");
-    assert.strictEqual(apr.toString(), "5 %/year");
+    assert.strictEqual(apr.toJSON(), "5%/year");
+    assert.strictEqual(apr.toString(), "5%/year");
   });
 
   it("stays disjoint from physical time", () => {

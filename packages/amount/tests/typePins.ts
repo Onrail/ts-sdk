@@ -395,3 +395,21 @@ void RateClass;
   toScaleUnits([[60, ["minute"]]]);
   void rows; void scaled;
 }
+
+//---- P15: a closed set of kinds is a constraint on the name, not a union ----
+//canary for Amount.md's section: if the union form stops erroring, the section is stale
+type Coin = KindWithAtomic & Pick<EthKind | BtcKind, "name">;
+{
+  // @ts-expect-error a union constraint reads Amount<K> as a union of amounts
+  const viaUnion = <K extends EthKind | BtcKind>(a: Amount<K>, b: Amount<K>) => a.lt(b);
+  const viaName = <K extends Coin>(a: Amount<K>, b: Amount<K>) => a.add(b);
+  const e = viaName(eAmt, eAmt);
+  pinEq<typeof e, Amount<EthKind>>(true);
+  const u = viaName(un, un);
+  pinEq<typeof u, Amount<EthKind | BtcKind>>(true);
+  // @ts-expect-error two kinds of the set in one call
+  viaName(eAmt, bAmt);
+  // @ts-expect-error a kind outside the set
+  viaName(uAmt, uAmt);
+  void viaUnion; void e; void u;
+}

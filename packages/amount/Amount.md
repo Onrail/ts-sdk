@@ -1081,7 +1081,7 @@ div<DK extends Kind>(other: Rate<K, DK>): Amount<DK>;
 
 `ratio` is safe at a union for the same reason `add` is: its runtime kind check catches the pair the types let through. `div` takes no `this` operand, so an `Amount<K>` at an open or union `K` — which is no scalar — does not type-check against it at all. What remains unguarded is a scalar operand forged through a cast.
 
-A scalar divided by a scalar is then scalar division like any other: `percent(10).div(percent(50))` is `20 %`, and `percent(10).ratio(percent(50))` the `Rational` 0.2.
+A scalar divided by a scalar is then scalar division like any other: `percent(10).div(percent(50))` is `20%`, and `percent(10).ratio(percent(50))` the `Rational` 0.2.
 
 ---
 
@@ -1463,6 +1463,31 @@ const convert = <K extends Kind, T extends Kind>(
 ## `this` promises the receiver's whole static type
 
 Polymorphic `this` returns whatever static type the receiver had, and that can be more than `Amount<K>`: a brand intersected onto an instance, a property attached with `Object.assign`. The class builds bare amounts, so no refinement is carried over — `x.add(x).note` is `undefined` under a type that says `string`, and `nonZero.zero()` still wears the brand. This is the general cost of the strategy rather than a hole specific to amounts: `this` is the only type that survives an open `K`, and it cannot tell the class's own type from a refinement of it. Refinements of an amount belong on the values around it, not on the instance.
+
+---
+
+## A closed set of kinds is constrained by name
+
+Generic code over "one of these kinds" reaches for a union constraint, and it fails:
+
+```typescript
+const smaller = <K extends EthKind | BtcKind>(a: Amount<K>, b: Amount<K>) =>
+  a.lt(b); // error: b is not Amount<EthKind> & Amount<BtcKind>
+```
+
+To look up `lt`, TypeScript reads the deferred `Amount<K>` through the constraint of `K`, and a distributive conditional distributes over a constraint that is a union. The receiver is then `Amount<EthKind> | Amount<BtcKind>`, each member binds `this` on its own, and the operand would have to be both at once: the union constraint has turned the open regime into the closed one (see "Closed unions still require narrowing"). This is how TypeScript computes the constraint of a distributive conditional, by design, and `tests/typePins.ts` keeps a canary that fails if it ever stops.
+
+A constraint that admits the same kinds without being a union keeps the open regime:
+
+```typescript
+type Coin = KindWithAtomic & Pick<EthKind | BtcKind, "name">;
+
+const smaller = <K extends Coin>(a: Amount<K>, b: Amount<K>) => a.lt(b); // compiles
+```
+
+A property whose type is a union does not make its object a union, so `Amount<K>` is read through one type. The constraint is exact because a kind's name is its identity (see Kind in the README): it admits `EthKind`, `BtcKind` and their union, and rejects every other kind, while mixing the two in one call is rejected as at any open `K`.
+
+`Coin` is for constraints only. In value position, `Amount<Coin>` is one amount type that both kinds' amounts fit, as `Amount<KindWithAtomic>` is.
 
 ---
 

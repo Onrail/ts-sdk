@@ -21,7 +21,7 @@ const _PercentageKind = scalar(kind(
   "Percentage",
   toDecimalUnits([
     [  0, [{ symbol: "x", spacing: "compact" }, { symbol: "scalar" }] ],
-    [ -2, [{ symbol: "%" }                                          ] ],
+    [ -2, [{ symbol: "%", spacing: "compact" }                      ] ],
     [ -4, [withPluralS("bp")                                        ] ],
   ]),
   { human: "%" },

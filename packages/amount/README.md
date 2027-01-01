@@ -285,7 +285,7 @@ import { scalar } from "@onrail-xyz/amount";
 const Percentage = scalar(kind(
   "Percentage",
   [ { symbols: [{ symbol: "x"   }] },
-    { symbols: [{ symbol: "%"   }], oom: -2 },
+    { symbols: [{ symbol: "%", spacing: "compact" }], oom: -2 },
     { symbols: [{ symbol: "bps" }], oom: -4 },  // basis points
   ],
   { human: "%" }
@@ -296,8 +296,8 @@ const fee = percent(10);
 const total = usd(1000);
 total.mul(fee);  // $100
 total.div(fee);  // $10,000
-percent(10).mul(percent(50));    // 5 % — scalar × scalar stays scalar
-percent(10).div(percent(50));    // 20 % — and so does scalar ÷ scalar
+percent(10).mul(percent(50));    // 5% — scalar × scalar stays scalar
+percent(10).div(percent(50));    // 20% — and so does scalar ÷ scalar
 percent(10).ratio(percent(50));  // Rational(0.2) — the quotient of one kind is a plain number
 ```
 
@@ -555,11 +555,12 @@ const afterFee = <K extends KindWithAtomic>(amount: Amount<K>, fee: Amount<typeo
   amount.sub(amount.mul(fee)).floorTo("atomic");  //: Amount<K> — no casts anywhere
 ```
 
-Three things to know:
+Four things to know:
 
 - `amt.kind` erases to the constraint at an open K (likewise `Rate`'s `num`/`den`). Use `zero()`/`ofSame()` — both classes carry them — for "one of my own kind(s)", or the free functions `kindOf(amt)` / `numKindOf(rate)` / `denKindOf(rate)` for exact reads. `inv`'s swapped result erases the same way; `invert(rate)` is its kind-exact spelling.
 - Unit symbols are exactly as available as the constraint promises: `KindWithAtomic` admits `"atomic"` (and `"standard"`), nothing else. That set is `SymbolsOf<K>`; `KindUnitSymbols<K>` is the declared symbols without the meta ones, and `ResolvedSymbolOf<K, M>` is what a meta symbol stands for.
 - Signatures take the `Amount`/`Rate` aliases; the `_Amount`/`_Rate` classes behind them are exported for type reachability and `instanceof`, never for annotations. `AmountFromArgs<K>` is `Amount.from`'s trailing parameter list, for wrapping it in a kind-generic factory of your own.
+- A closed set of kinds is a constraint on the name, `K extends KindWithAtomic & Pick<A | B, "name">`, not the union `K extends A | B`: under a union constraint `Amount<K>` is read as the union of the members' amounts, and a same-kind operand would have to be all of them at once. A kind's name is its identity, so the constraint admits exactly the set; it is no value type, since `Amount<…>` of it fits every member's amounts ([Amount.md](https://github.com/Onrail/ts-sdk/blob/main/packages/amount/Amount.md#a-closed-set-of-kinds-is-constrained-by-name)).
 
 ## JSON Codecs
 

@@ -72,7 +72,7 @@ const duration = Amount.ofKind(Duration);
 const Percentage = scalar(kind(
   "Percentage",
   [ { symbols: [{ symbol: "x"   }] },
-    { symbols: [{ symbol: "%"   }], oom: -2 },
+    { symbols: [{ symbol: "%", spacing: "compact" }], oom: -2 },
     { symbols: [{ symbol: "bps" }], oom: -4 },
   ],
   { human: "%" }
@@ -451,10 +451,10 @@ describe("README: scalar kinds", () => {
     assert.equal(total.div(fee).toString(), "$10,000");
     const product = percent(10).mul(percent(50));
     pinEq<typeof product, Amount<typeof Percentage>>(true);
-    assert.equal(product.toString(), "5 %");
+    assert.equal(product.toString(), "5%");
     const quotient = percent(10).div(percent(50));
     pinEq<typeof quotient, Amount<typeof Percentage>>(true);
-    assert.equal(quotient.toString(), "20 %");
+    assert.equal(quotient.toString(), "20%");
     const ratio = percent(10).ratio(percent(50));
     pinEq<typeof ratio, Rational>(true);
     assert(ratio.eq(Rational.from(1n, 5n)));
