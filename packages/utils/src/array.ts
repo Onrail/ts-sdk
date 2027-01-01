@@ -17,6 +17,13 @@ export function isUint8Array<T>(value: T): value is T extends RoUint8Array ? T :
   );
 }
 
+//`Array.prototype.includes` with the signature lib can't spell: it takes a value of any supertype
+//  of the elements (`U super T`, which TypeScript lacks, emulated by bounding the elements instead)
+//  and narrows it to the element type. The bound sits on the array, not on its element: an element
+//  type can't be inferred from a generic array (`N extends RoTuple<string>`), the array itself can
+export const includes = <const A extends RoArray<V>, V>(values: A, value: V): value is A[number] =>
+  values.includes(value);
+
 export type RoTuple2D<T = unknown> = RoTuple<RoTuple<T>>;
 export type RoArray2D<T = unknown> = RoArray<RoArray<T>>;
 

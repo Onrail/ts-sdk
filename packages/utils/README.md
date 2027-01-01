@@ -129,6 +129,7 @@ filterIndexes(["a", "b", "c"], 1, true);  // => ["a", "c"]  (exclude instead of 
 
 - `isArray(val)` – narrows to `RoArray`
 - `isUint8Array(val)` – works across realms (unlike `instanceof`)
+- `includes(values, value)` – `Array.prototype.includes` that takes any value of a supertype of the elements and narrows it to the element type
 
 ### Types
 

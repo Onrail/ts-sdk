@@ -2,9 +2,10 @@ import { describe, it } from "node:test";
 import { runInNewContext } from "node:vm";
 import assert from "node:assert/strict";
 import type { PickWithOrder, TupleFlatten, Entries, Zip, MapArrayness } from "../src/array.js";
-import { mapTo, entries, valueIndexEntries, range, flatten, chunk,
-         zip, column, pickWithOrder, filterIndexes, isArray, isUint8Array } from "../src/array.js";
-import { pinEq } from "./typeAssert.js";
+import { mapTo, entries, valueIndexEntries, range,
+         flatten, chunk, zip, column, pickWithOrder,
+         filterIndexes, isArray, isUint8Array, includes } from "../src/array.js";
+import { pinEq, typeOnly } from "./typeAssert.js";
 
 // Regression: PickWithOrder used to hand back the input tuple's type whenever the indexes were
 // a runtime array, and a `number`-typed index in a tuple of indexes lacked the `undefined` an
@@ -169,6 +170,27 @@ describe("guards", () => {
     assert(!isUint8Array(new Uint16Array(1)));
     assert(!isUint8Array(new DataView(new ArrayBuffer(1))));
     assert(!isUint8Array(runInNewContext("new Int8Array(1)")));
+  });
+  it("includes takes a supertype of the elements and narrows to them", () => {
+    const names = ["a", "b"] as const;
+    const name: string = "b";
+    if (includes(names, name))
+      pinEq<typeof name, "a" | "b">(true);
+    else
+      pinEq<typeof name, string>(true);
+    assert(includes(names, name));
+    assert(!includes(names, "c"));
+    assert(includes([1, NaN], NaN));
+    //an inline array narrows to its literals
+    if (includes(["a", "b"], name))
+      pinEq<typeof name, "a" | "b">(true);
+    //Regression: bounding the element type instead left it uninferred against a generic array,
+    //  which then narrowed nothing
+    const generic = <const N extends readonly string[]>(names: N, name: string) =>
+      includes(names, name) ? name : undefined;
+    pinEq<ReturnType<typeof generic<["a", "b"]>>, "a" | "b" | undefined>(true);
+    // @ts-expect-error - a number cannot be one of the names
+    typeOnly(() => includes(names, 1));
   });
 });
 
